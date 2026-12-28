@@ -274,14 +274,22 @@ footer{margin-top:22px;font-size:12.5px;color:var(--ink3);text-align:center}
         </div>
         <p style="margin-bottom:6px">ICE 服务器（每行一条；TURN 写法：<code>turn:host:3478 用户名 密码</code>）</p>
         <textarea id="ice-urls" spellcheck="false"></textarea>
+        <div class="row" style="margin-top:8px">
+          <input type="text" id="metered-url" placeholder="metered.ca 接口地址（注册免费账号后，复制 turn/credentials 接口地址，含 apiKey 参数）" style="flex:1 1 260px" autocomplete="off" spellcheck="false">
+          <button type="button" id="metered-fetch">获取 TURN</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <input type="text" id="relay-url" placeholder="云中继兜底地址（可选；WebRTC 15 秒未打通时自动启用，例 https://p2p-file-relay.xxx.workers.dev）" style="flex:1 1 260px" autocomplete="off" spellcheck="false">
+        </div>
         <label class="check"><input type="checkbox" id="auto-retry" checked> 全部信令不可用时自动重试</label>
         <ul class="help">
           <li>GitHub Pages 部署：把本文件命名为 <code>index.html</code> 放到仓库根目录，在仓库 Settings 中开启 Pages 即可；Pages 自带 HTTPS，加密信令可正常使用。</li>
           <li>免费免注册的 PeerJS 协议信令长期稳定者极少，若列表全部不可用，按仓库 <code>peerjs/peerjs-server</code> 部署一个到自己的服务后把域名填进上方输入框。</li>
           <li>双方都在对称 NAT 后（公司网、校园网、手机蜂窝网络的 CGNAT）时，STUN 打洞大概率失败，必须有 TURN 中继兜底。列表里的 openrelay 免费 TURN 已基本失效；稳定方案是自建 coturn：在任意有公网 IP 的 VPS 上安装，防火墙放行 3478/TCP+UDP 与 49152-65535/UDP，然后把 <code>turn:服务器IP:3478 用户名 密码</code> 填进上方 ICE 列表（Docker 一行：<code>docker run -d --network host coturn/coturn -n --lt-cred-mech --user myuser:mypass --realm=example.com</code>）。</li>
           <li>免自建的高成功率方法：给路由器和手机都开启 IPv6。国内三大运营商蜂窝网络已普遍分配公网 IPv6，家宽开启 IPv6 后两端可直接用 v6 地址直连，无需打洞、无需中继。</li>
-          <li>不想自建时可用托管 TURN 付费替代：Cloudflare Calls TURN、metered.ca（注册后有免费额度）、Xirsys；拿到地址后同样按 <code>turn:host:port 用户名 密码</code> 格式填入。</li>
-          <li>本页面是纯静态文件，不含后端、不收集数据；文件只在两个浏览器之间直接传输。</li>
+          <li>免注册的 openrelay TURN 已停用（旧凭据失效，无法获得 relay 候选）。免自建的可行方案：在 metered.ca 注册免费账号（含每月免费中继流量），在控制台拿到“TURN credentials 接口地址”（形如 <code>https://你的应用.metered.live/api/v1/turn/credentials?apiKey=xxx</code>），粘贴到下方输入框点“获取 TURN”，会自动写入上方 ICE 列表并保存；两端页面都要执行一次，凭据默认 24 小时有效，过期后重新点一次。</li>
+          <li>云中继兜底：在下方填入你部署的 Workers 中继地址（见仓库 relay-worker 目录）。二维码链接会带上随机 room 号；WebRTC 打通则直连（优先），15 秒仍未打通自动切换为经中继转发，连接码旁会显示「云中继转发」。注意 workers.dev 域名在部分大陆网络下不可直连，如遇"中继连接失败"请给 Worker 绑定自定义域名。</li>
+          <li>本页面是纯静态文件，不含后端、不收集数据；文件只在两个浏览器之间直接传输（启用云中继兜底时除外）。</li>
         </ul>
       </div>
     </details>
@@ -334,12 +342,13 @@ window.__QR_SOURCES = [
   var HIGH_WATER = 8 * 1024 * 1024;     // 发送缓冲高水位
   var SIG_TIMEOUT = 20000;              // 单路信令握手超时
   var STORE_KEY = 'p2p_signal_list_v2';
-  var STORE_ICE = 'p2p_ice_list_v3';
+  var STORE_ICE = 'p2p_ice_list_v4';
   var MAX_LIST_ROWS = 400;              // 列表最多渲染行数，超出折叠汇总
 
   var Q = new URLSearchParams(location.search);
   var ROLE = Q.get('r') === 'r' ? 'recv' : 'send';
   var TARGET = (Q.get('peer') || '').trim();
+  var ROOM = (Q.get('room') || '').trim();
 
   var DEFAULT_SIG = [
     { id: 'cloud', name: 'PeerJS Cloud（官方免费，推荐）', url: 'https://0.peerjs.com/' }
@@ -349,9 +358,7 @@ window.__QR_SOURCES = [
     'stun:stun.cloudflare.com:3478',
     'stun:global.stun.twilio.com:3478',
     'stun:stun.chat.bilibili.com:3478',
-    'stun:stun.l.google.com:19302',
-    'turn:openrelay.metered.ca:80 openrelayproject openrelayproject',
-    'turn:openrelay.metered.ca:443 openrelayproject openrelayproject'
+    'stun:stun.l.google.com:19302'
   ];
 
   var sigList = loadSig();
@@ -625,7 +632,7 @@ window.__QR_SOURCES = [
 
   window.__p2p = { log: log, notice: notice, setStatus: setStatus, fmtSize: fmtSize, fmtSpeed: fmtSpeed };
   window.__p2pCtx = {
-    ROLE: ROLE, TARGET: TARGET, CHUNK: CHUNK, HIGH_WATER: HIGH_WATER,
+    ROLE: ROLE, TARGET: TARGET, ROOM: ROOM, CHUNK: CHUNK, HIGH_WATER: HIGH_WATER,
     getPeer: function () { return peer; },
     setPeer: function (p) { peer = p; },
     sig: function () { return { list: sigList, active: activeSig }; },
@@ -634,6 +641,60 @@ window.__QR_SOURCES = [
     startSignaling: startSignaling,
     MAX_LIST_ROWS: MAX_LIST_ROWS,
     shortId: shortId, safeName: safeName, rand: rand, $: $
+  };
+
+  /* 云中继兜底工具：地址规范化 + WebSocket 连接包装（伪装成 DataConnection） */
+  window.__RelayUtil = {
+    normalize: function (v) {
+      if (!v) return '';
+      v = String(v).trim();
+      if (!v) return '';
+      if (/^https:\/\//i.test(v)) v = 'wss://' + v.slice(8);
+      else if (/^http:\/\//i.test(v)) v = 'ws://' + v.slice(7);
+      else if (!/^wss?:/i.test(v)) v = 'wss://' + v;
+      try {
+        var u = new URL(v);
+        if (!u.pathname || u.pathname === '/') u.pathname = '/ws';
+        return u.origin + u.pathname;
+      } catch (e) { return ''; }
+    },
+    wsUrl: function (base, room, key) {
+      var b = this.normalize(base);
+      if (!b || !room) return '';
+      return b + '?room=' + encodeURIComponent(room) + (key ? '&key=' + encodeURIComponent(key) : '');
+    },
+    randomRoom: function () {
+      var cs = 'abcdefghjkmnpqrstuvwxyz23456789', s = '';
+      for (var i = 0; i < 24; i++) s += cs[Math.floor(Math.random() * cs.length)];
+      return s;
+    },
+    makeConn: function (ws, peerId) {
+      ws.binaryType = 'arraybuffer';
+      var handlers = { open: [], data: [], close: [], error: [] };
+      var c = {
+        open: false, peer: peerId || '', relay: true,
+        on: function (ev, fn) { if (handlers[ev]) handlers[ev].push(fn); },
+        send: function (d) {
+          if (!c.open) throw new Error('中继通道未打开');
+          if (d && typeof d === 'object' && !(d instanceof ArrayBuffer) && !ArrayBuffer.isView(d)) ws.send(JSON.stringify(d));
+          else ws.send(d);
+        },
+        close: function () { try { ws.close(); } catch (e) {} }
+      };
+      ws.onopen = function () { c.open = true; handlers.open.forEach(function (f) { f(); }); };
+      ws.onmessage = function (ev) {
+        if (typeof ev.data === 'string') {
+          var o;
+          try { o = JSON.parse(ev.data); } catch (e) { return; }
+          handlers.data.forEach(function (f) { f(o); });
+        } else {
+          handlers.data.forEach(function (f) { f(ev.data); });
+        }
+      };
+      ws.onclose = function () { c.open = false; handlers.close.forEach(function (f) { f(); }); };
+      ws.onerror = function () { handlers.error.forEach(function (f) { f(new Error('中继连接异常')); }); };
+      return c;
+    }
   };
 })();
 </script>
@@ -658,11 +719,12 @@ window.__QR_SOURCES = [
   var outTotal = 0, lastSample = { t: Date.now(), b: 0, v: 0 };
 
   /* ---------- 二维码与分享链接 ---------- */
+  var RELAY_ROOM = (window.__RelayUtil ? window.__RelayUtil.randomRoom() : ('r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12)));
   function shareUrl(id) {
     var u;
     try { u = new URL(location.href); } catch (e) { u = new URL('https://example.com/'); }
     var base = u.origin + u.pathname;
-    return base + '?r=r&peer=' + encodeURIComponent(id);
+    return base + '?r=r&peer=' + encodeURIComponent(id) + '&room=' + RELAY_ROOM;
   }
   function renderQR(text) {
     var box = $('qrcode');
@@ -695,7 +757,67 @@ window.__QR_SOURCES = [
     notice('页面已连通信令服务器。对方扫码或打开链接后会自动出现在「取件方」里。', 'ok');
     L.log('发送方就绪：' + id + '（' + C.sig().active.name + '）');
     conns.forEach(broadcastList);
+    startRelayListen();
   };
+
+  /* ---------- 云中继兜底（WebRTC 打不开时自动经 Workers 中继转发） ---------- */
+  var relayBase = '';
+  try { relayBase = localStorage.getItem('p2p_relay_url') || ''; } catch (e) {}
+  relayBase = window.__RelayUtil ? window.__RelayUtil.normalize(relayBase) : '';
+  var relayRec = null;
+  var relayWs = null;
+
+  function startRelayListen() {
+    if (!relayBase || !window.__RelayUtil || relayWs) return;
+    try {
+      var ws = new WebSocket(window.__RelayUtil.wsUrl(relayBase, RELAY_ROOM, ''));
+      relayWs = window.__RelayUtil.makeConn(ws, '中继取件方');
+    } catch (e) { relayWs = null; return; }
+    relayWs.on('data', function (d) {
+      if (!d || typeof d !== 'object') return;
+      if (d.t === 'peer-join') { onRelayPeer(); return; }
+      if (d.t === 'peer-left') { if (relayRec) dropConn(relayRec, '已离开（中继）'); return; }
+      if (relayRec) onSenderData(relayRec, d);
+    });
+    relayWs.on('close', function () {
+      relayWs = null;
+      if (relayRec) dropConn(relayRec, '中继连接已断开');
+      setTimeout(startRelayListen, 4000);
+    });
+    L.log('云中继监听已启动（room ' + C.shortId(RELAY_ROOM) + '）');
+  }
+
+  function onRelayPeer() {
+    var busy = conns.some(function (r) { return r.c && r.c.open && !r.c.relay; });
+    if (busy || relayRec || !relayWs || !relayWs.open) return;
+    conns.slice().forEach(function (r) {
+      if (!r.c.relay && !r.c.open) dropConn(r, 'WebRTC 未打通，改用云中继');
+    });
+    var c = relayWs;
+    relayRec = { c: c, idx: ++seq, label: '取件方 #' + seq + '（中继）', state: null, queue: [], running: false, els: {}, relay: true, lastSeen: Date.now() };
+    conns.push(relayRec);
+    renderConn(relayRec);
+    if (c.open) beginRelaySession(relayRec);
+    else c.on('open', function () { beginRelaySession(relayRec); });
+  }
+
+  function beginRelaySession(rec) {
+    paintConn(rec, '等待对方选择文件（云中继）', 'live');
+    if (rec.els.who) rec.els.who.textContent = '连接码 ' + shortPeers(rec) + ' · 云中继转发';
+    rec.beat = setInterval(function () {
+      if (!rec.c.open) { clearInterval(rec.beat); return; }
+      try { rec.c.send({ t: 'ping' }); } catch (e) {}
+      if (Date.now() - rec.lastSeen > 15000) paintConn(rec, '连接已中断', 'err');
+    }, 5000);
+    L.log(rec.label + ' 数据通道已打开（云中继转发）');
+    broadcastList(rec);
+    if (items.length) {
+      try { rec.c.send({ t: 'note', text: '在本页选择需要的文件，点“下载”即可取件。' }); } catch (e) {}
+    } else {
+      try { rec.c.send({ t: 'empty' }); } catch (e) {}
+      paintConn(rec, '本机还没有待发送内容', 'err');
+    }
+  }
 
   /* ---------- 文件收集 ---------- */
   function entryToFile(entry) {
@@ -933,6 +1055,7 @@ window.__QR_SOURCES = [
     if (rec.beat) clearInterval(rec.beat);
     var i = conns.indexOf(rec);
     if (i >= 0) conns.splice(i, 1);
+    if (typeof relayRec !== 'undefined' && rec === relayRec) relayRec = null;
     if (rec.els.box && rec.els.box.parentNode) rec.els.box.parentNode.removeChild(rec.els.box);
     updateConnMeta();
     L.log(rec.label + ' ' + why);
@@ -1217,6 +1340,10 @@ window.__QR_SOURCES = [
   var C = window.__p2pCtx, L = window.__p2p;
   var $ = C.$;
   if (C.ROLE !== 'recv') return;
+  var relayBase = '';
+  try { relayBase = localStorage.getItem('p2p_relay_url') || ''; } catch (e) {}
+  relayBase = (window.__RelayUtil && window.__RelayUtil.normalize(relayBase)) || '';
+  var relayTimer = null;
   function notice(text, kind) { L.notice(text, kind); }
   function clearNotice() { $('notice').className = 'notice hide'; }
   function setStatus(text, kind, sub) { L.setStatus(text, kind, sub); }
@@ -1533,6 +1660,55 @@ window.__QR_SOURCES = [
     } catch (e) {}
   }
 
+  function useRelay(first) {
+    if (!window.__RelayUtil || !relayBase || !C.ROOM) return;
+    if (conn) { try { conn.close(); } catch (e) {} conn = null; }
+    state = null;
+    if (relayTimer) { clearTimeout(relayTimer); relayTimer = null; }
+    var ws = new WebSocket(window.__RelayUtil.wsUrl(relayBase, C.ROOM, ''));
+    var c = window.__RelayUtil.makeConn(ws, C.TARGET || '发送方');
+    conn = c;
+    C.__recvTag('连接中（云中继）', 'live');
+    setLinkTag('云中继转发', 'live');
+    $('r-info-peer').textContent = C.TARGET || '发送方';
+    c.on('open', function () {
+      retry = 0;
+      lastSeen = Date.now();
+      if (beat) clearInterval(beat);
+      beat = setInterval(function () {
+        if (!c.open) { clearInterval(beat); return; }
+        try { c.send({ t: 'ping' }); } catch (e) {}
+        if (Date.now() - lastSeen > 15000) {
+          C.__recvTag('连接已中断', 'err');
+          setLinkTag('对方无响应', 'err');
+        }
+      }, 5000);
+      C.__recvTag('已连通（云中继），等待清单', 'live');
+      setLinkTag('云中继转发（通道已打开）', 'live');
+      L.setStatus('已连接发送方（云中继转发）', 'ok', '文件经中继服务器转发，非直连');
+      L.log('云中继数据通道已打开');
+      try { c.send({ t: 'hello', env: (navigator.userAgent || '').slice(0, 60) }); c.send({ t: 'want-list' }); } catch (e) {}
+      $('reload-list').disabled = false;
+    });
+    c.on('data', onRecvData);
+    c.on('close', function () {
+      if (conn !== c) return;
+      conn = null; state = null;
+      C.__recvTag('连接已断开', 'err');
+      setLinkTag('已断开', 'err');
+      $('reload-list').disabled = true;
+      if (retry < 8) {
+        retry++;
+        L.log('中继连接断开，4 秒后重连（第 ' + retry + ' 次）');
+        setTimeout(function () { if (!conn) useRelay(false); }, 4000);
+      } else {
+        L.notice('云中继连接失败：请确认 Worker 正在运行、地址填写正确。', 'err');
+      }
+    });
+    c.on('error', function (e) { L.log('中继通道错误：' + (e && e.message ? e.message : e)); });
+    if (first) L.log('已启用云中继兜底（room ' + (C.shortId ? C.shortId(C.ROOM) : C.ROOM) + '）');
+  }
+
   function connectTo(target, manual, withTurn) {
     var p = C.getPeer();
     if (!p || !p.open) { L.notice('信令尚未连通，稍等片刻会自动重试。', 'warn'); return; }
@@ -1553,6 +1729,14 @@ window.__QR_SOURCES = [
         L.log('3 秒未打洞成功，改用 TURN 中继重新连接…');
         connectTo(target, manual, true);
       }, 3000);
+    }
+    if (window.__RelayUtil && relayBase && C.ROOM && !relayTimer) {
+      relayTimer = setTimeout(function () {
+        relayTimer = null;
+        if (conn && conn.open) return;
+        L.log('WebRTC 15 秒未打通，切换云中继兜底…');
+        useRelay(true);
+      }, 15000);
     }
     c.on('open', function () {
       retry = 0;
@@ -1622,20 +1806,64 @@ window.__QR_SOURCES = [
 
   $('ice-urls').value = (function () {
     var raw = null;
-    try { raw = localStorage.getItem('p2p_ice_list_v3'); } catch (e) {}
+    try { raw = localStorage.getItem('p2p_ice_list_v4'); } catch (e) {}
     return raw;
   })() || [
     'stun:stun.miwifi.com:3478',
     'stun:stun.cloudflare.com:3478',
     'stun:global.stun.twilio.com:3478',
     'stun:stun.chat.bilibili.com:3478',
-    'stun:stun.l.google.com:19302',
-    'turn:openrelay.metered.ca:80 openrelayproject openrelayproject',
-    'turn:openrelay.metered.ca:443 openrelayproject openrelayproject'
+    'stun:stun.l.google.com:19302'
   ].join('\n');
+  try { $('metered-url').value = localStorage.getItem('p2p_metered_url') || ''; } catch (e) {}
   $('ice-urls').addEventListener('change', function () {
-    try { localStorage.setItem('p2p_ice_list_v3', $('ice-urls').value); } catch (e) {}
+    try { localStorage.setItem('p2p_ice_list_v4', $('ice-urls').value); } catch (e) {}
     L.log('ICE 服务器列表已保存，下次连接生效');
+  });
+
+  $('metered-fetch').addEventListener('click', function () {
+    var u = ($('metered-url').value || '').trim();
+    if (!/^https?:\/\//i.test(u)) {
+      L.notice('请先在 metered.ca 注册免费账号，在控制台复制 TURN credentials 接口地址（含 apiKey 参数）粘贴进来。', 'warn');
+      return;
+    }
+    var btn = $('metered-fetch');
+    btn.disabled = true; btn.textContent = '获取中…';
+    fetch(u, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expiry: 86400, label: 'p2p-file-' + Date.now() })
+    }).then(function (r) {
+      if (r.ok) return r.json();
+      return r.text().then(function (t) {
+        throw new Error('HTTP ' + r.status + ' ' + String(t || '').slice(0, 120));
+      });
+    }).then(function (data) {
+      var list = (data && data.iceServers) || (Array.isArray(data) ? data : null);
+      if (!list || !list.length) throw new Error('接口未返回 iceServers');
+      var lines = list.map(function (it) {
+        var urls = it.urls || it.url;
+        if (Array.isArray(urls)) urls = urls[0];
+        return urls + (it.username ? ' ' + it.username : '') + (it.credential ? ' ' + it.credential : '');
+      }).filter(Boolean);
+      var cur = ($('ice-urls').value || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean)
+        .filter(function (x) { return x.indexOf('openrelay') < 0 && lines.indexOf(x) < 0; });
+      $('ice-urls').value = lines.concat(cur).join('\n');
+      try { localStorage.setItem('p2p_ice_list_v4', $('ice-urls').value); } catch (e2) {}
+      try { localStorage.setItem('p2p_metered_url', u); } catch (e2) {}
+      L.log('已获取 TURN 并写入 ICE 列表（置顶生效）：' + lines.join('  ；  '));
+      L.notice('TURN 已写入本页。注意：两端页面都要各取一次（或手动把生成的 turn 行复制到另一端），并刷新页面后重新连接。', 'ok');
+    }).catch(function (e) {
+      L.notice('获取失败：' + (e && e.message ? e.message : e) + '。可手动把接口返回的 turn 地址按格式填入列表。', 'err');
+    }).then(function () {
+      btn.disabled = false; btn.textContent = '获取 TURN';
+    });
+  });
+
+  try { $('relay-url').value = localStorage.getItem('p2p_relay_url') || 'https://p2p-file-relay.aa7914.workers.dev'; } catch (e) {}
+  $('relay-url').addEventListener('change', function () {
+    try { localStorage.setItem('p2p_relay_url', $('relay-url').value.trim()); } catch (e) {}
+    L.log('云中继地址已保存，刷新页面后生效');
   });
 
   $('sig-add').addEventListener('click', function () {
