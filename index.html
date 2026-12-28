@@ -1,1 +1,499 @@
-测试
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>点对点文件传输</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #172033;
+      background: #f5f7fb;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      --blue: #315ee8;
+      --muted: #64708a;
+      --border: #e2e7f0;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: .55; }
+    .page { width: min(760px, calc(100% - 32px)); margin: 0 auto; padding: 48px 0 56px; }
+    header { margin-bottom: 28px; }
+    .eyebrow { color: var(--blue); font-size: .78rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+    h1 { margin: 8px 0; font-size: clamp(1.8rem, 5vw, 2.45rem); letter-spacing: -.04em; }
+    header p, .hint { color: var(--muted); line-height: 1.65; }
+    .card { padding: 24px; margin: 16px 0; border: 1px solid var(--border); border-radius: 18px; background: #fff; box-shadow: 0 8px 28px #1e2b4710; }
+    .card h2 { margin: 0 0 16px; font-size: 1.12rem; }
+    .status { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: .92rem; }
+    .dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: #9aa4b6; }
+    .dot.ready { background: #1ea66a; box-shadow: 0 0 0 4px #1ea66a1a; }
+    .id-row { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+    .peer-id { min-width: 0; flex: 1; padding: 12px 14px; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 10px; background: #f8f9fc; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92rem; }
+    label { display: block; margin: 18px 0 7px; font-size: .9rem; font-weight: 650; }
+    input[type="text"] { width: 100%; padding: 12px 13px; border: 1px solid #d5dbea; border-radius: 10px; outline: none; }
+    input[type="text"]:focus { border-color: var(--blue); box-shadow: 0 0 0 3px #315ee81b; }
+    input[type="file"] { display: block; width: 100%; padding: 12px; border: 1px dashed #cbd3e2; border-radius: 10px; background: #fafbfe; }
+    .button-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    .btn { padding: 11px 16px; border: 1px solid var(--border); border-radius: 10px; background: #fff; color: #263149; font-weight: 650; }
+    .btn:hover:not(:disabled) { background: #f7f8fc; }
+    .btn.primary { border-color: var(--blue); background: var(--blue); color: #fff; }
+    .btn.primary:hover:not(:disabled) { background: #244ed0; }
+    .hint { margin: 10px 0 0; font-size: .84rem; }
+    .notice { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: #f2f5ff; color: #465679; font-size: .88rem; line-height: 1.55; }
+    .hidden { display: none !important; }
+    .offer { margin-top: 16px; padding: 16px; border: 1px solid #cbd7ff; border-radius: 12px; background: #f7f8ff; }
+    .offer ul { padding-left: 20px; margin: 10px 0; color: #39445b; }
+    .offer li { margin: 5px 0; overflow-wrap: anywhere; }
+    .transfer { margin-top: 18px; }
+    .transfer-top { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; color: #39445b; font-size: .88rem; }
+    .transfer-top span:first-child { overflow-wrap: anywhere; }
+    progress { width: 100%; height: 10px; accent-color: var(--blue); }
+    footer { margin-top: 24px; color: var(--muted); font-size: .82rem; line-height: 1.6; }
+    @media (max-width: 520px) {
+      .page { padding-top: 32px; }
+      .card { padding: 19px; }
+      .id-row { align-items: stretch; flex-direction: column; }
+      .id-row .btn { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header>
+      <div class="eyebrow">WebRTC · PeerJS Cloud</div>
+      <h1>点对点文件传输</h1>
+      <p>文件通过浏览器之间的 WebRTC 数据通道直接传送，不经过本网页或信令服务器中转。</p>
+    </header>
+
+    <section class="card" aria-labelledby="connection-title">
+      <h2 id="connection-title">① 分享你的连接码</h2>
+      <div class="status" role="status" aria-live="polite">
+        <span id="status-dot" class="dot"></span>
+        <span id="connection-status">正在连接 PeerJS Cloud…</span>
+      </div>
+      <div class="id-row">
+        <div id="peer-id" class="peer-id" aria-label="你的 Peer ID">等待分配…</div>
+        <button id="copy-id" class="btn" type="button" disabled>复制连接码</button>
+        <button id="copy-link" class="btn" type="button" disabled>复制分享链接</button>
+      </div>
+      <p class="hint">把连接码或分享链接发给对方。连接码仅在本次页面打开期间有效。</p>
+    </section>
+
+    <section class="card" aria-labelledby="send-title">
+      <h2 id="send-title">② 选择文件并连接对方</h2>
+      <label for="remote-id">对方的 Peer ID</label>
+      <input id="remote-id" type="text" autocomplete="off" spellcheck="false" placeholder="粘贴对方分享的连接码">
+      <label for="files">要发送的文件</label>
+      <input id="files" type="file" multiple>
+      <div class="button-row">
+        <button id="send" class="btn primary" type="button" disabled>连接并发送</button>
+        <button id="cancel" class="btn hidden" type="button">取消传输</button>
+      </div>
+      <p class="hint">接收方需要在页面中确认后才会开始接收。传输中的文件会暂存在浏览器内存中，请确保设备有足够空间。</p>
+      <div id="incoming-offer" class="offer hidden" aria-live="polite"></div>
+      <div id="transfer" class="transfer hidden" aria-live="polite">
+        <div class="transfer-top"><span id="transfer-label"></span><span id="transfer-percent">0%</span></div>
+        <progress id="transfer-progress" max="100" value="0"></progress>
+      </div>
+      <div id="message" class="notice hidden" role="status" aria-live="polite"></div>
+    </section>
+
+    <footer>
+      PeerJS Cloud 只用于交换连接信息；成功建立连接后，文件在两台设备间直接传输。网络或防火墙限制可能导致某些设备无法直连。本页面使用免费公共信令服务，请勿用来传送敏感文件。
+    </footer>
+  </main>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const statusText = $("connection-status");
+      const statusDot = $("status-dot");
+      const peerIdLabel = $("peer-id");
+      const copyIdButton = $("copy-id");
+      const copyLinkButton = $("copy-link");
+      const remoteIdInput = $("remote-id");
+      const fileInput = $("files");
+      const sendButton = $("send");
+      const cancelButton = $("cancel");
+      const offerPanel = $("incoming-offer");
+      const transferPanel = $("transfer");
+      const transferLabel = $("transfer-label");
+      const transferPercent = $("transfer-percent");
+      const transferProgress = $("transfer-progress");
+      const messageBox = $("message");
+
+      const CHUNK_SIZE = 64 * 1024;
+      let peer;
+      let ownPeerId = "";
+      let activeConnection = null;
+      let currentOffer = null;
+      let currentTransferId = null;
+      let pendingReply = null;
+
+      function showMessage(text) {
+        messageBox.textContent = text;
+        messageBox.classList.remove("hidden");
+      }
+
+      function setStatus(text, ready = false) {
+        statusText.textContent = text;
+        statusDot.classList.toggle("ready", ready);
+      }
+
+      function updateTransfer(label, done, total) {
+        transferPanel.classList.remove("hidden");
+        transferLabel.textContent = label;
+        const percent = total === 0 ? 100 : Math.min(100, Math.floor(done / total * 100));
+        transferPercent.textContent = percent + "%";
+        transferProgress.value = percent;
+      }
+
+      function setBusy(busy) {
+        sendButton.disabled = busy || !peer || !peer.open;
+        cancelButton.classList.toggle("hidden", !busy);
+      }
+
+      function sendMessage(connection, message) {
+        if (!connection.open) throw new Error("连接已断开");
+        connection.send(message);
+      }
+
+      function waitForReply(connection, transferId, types, timeout = 60000) {
+        if (pendingReply) return Promise.reject(new Error("传输状态冲突"));
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(() => {
+            pendingReply = null;
+            reject(new Error("等待对方响应超时"));
+          }, timeout);
+          pendingReply = {
+            transferId,
+            types,
+            resolve: (message) => { clearTimeout(timer); pendingReply = null; resolve(message); },
+            reject: (error) => { clearTimeout(timer); pendingReply = null; reject(error); }
+          };
+        });
+      }
+
+      function cancelActiveTransfer(reason = "传输已取消") {
+        if (activeConnection && currentTransferId) {
+          try { sendMessage(activeConnection, { type: "cancel", transferId: currentTransferId }); } catch {}
+        }
+        if (pendingReply) pendingReply.reject(new Error(reason));
+        currentTransferId = null;
+        currentOffer = null;
+        offerPanel.classList.add("hidden");
+        setBusy(false);
+        showMessage(reason);
+      }
+
+      function handleConnectionData(connection, message) {
+        if (!message || typeof message !== "object") return;
+        if (message.type === "offer") {
+          showIncomingOffer(connection, message);
+          return;
+        }
+        if (message.type === "cancel") {
+          if (currentTransferId === message.transferId) {
+            if (pendingReply) pendingReply.reject(new Error("对方取消了传输"));
+            currentTransferId = null;
+            currentOffer = null;
+            offerPanel.classList.add("hidden");
+            setBusy(false);
+            showMessage("对方取消了传输");
+          }
+          return;
+        }
+        if (pendingReply &&
+            pendingReply.transferId === message.transferId &&
+            pendingReply.types.includes(message.type)) {
+          pendingReply.resolve(message);
+          return;
+        }
+        if (message.type === "file" && currentTransferId === message.transferId) {
+          receiveFile(connection, message).catch((error) => finishWithError(connection, error));
+        } else if (message.type === "chunk" && currentTransferId === message.transferId) {
+          receiveChunk(connection, message);
+        } else if (message.type === "file-end" && currentTransferId === message.transferId) {
+          finishReceivedFile(connection, message);
+        } else if (message.type === "done" && currentTransferId === message.transferId) {
+          currentTransferId = null;
+          setBusy(false);
+          updateTransfer("全部文件接收完成", 1, 1);
+          showMessage("文件接收完成。");
+        }
+      }
+
+      function bindConnection(connection) {
+        activeConnection = connection;
+        connection.on("data", (message) => handleConnectionData(connection, message));
+        connection.on("close", () => {
+          if (activeConnection === connection) {
+            activeConnection = null;
+            if (pendingReply) pendingReply.reject(new Error("连接已断开"));
+            currentTransferId = null;
+            setBusy(false);
+            showMessage("连接已断开。");
+          }
+        });
+        connection.on("error", (error) => {
+          if (pendingReply) pendingReply.reject(error);
+          showMessage("连接错误：" + error.message);
+        });
+      }
+
+      function showIncomingOffer(connection, offer) {
+        if (currentOffer || currentTransferId) {
+          sendMessage(connection, { type: "reject", transferId: offer.transferId, reason: "正在处理另一个传输" });
+          return;
+        }
+        if (!Array.isArray(offer.files) || !offer.files.length) return;
+        currentOffer = { connection, offer };
+        const title = document.createElement("strong");
+        title.textContent = "对方想发送 " + offer.files.length + " 个文件";
+        const list = document.createElement("ul");
+        for (const file of offer.files) {
+          const item = document.createElement("li");
+          item.textContent = file.name + " (" + formatBytes(file.size) + ")";
+          list.append(item);
+        }
+        const buttons = document.createElement("div");
+        buttons.className = "button-row";
+        const accept = document.createElement("button");
+        accept.type = "button";
+        accept.className = "btn primary";
+        accept.textContent = "接收文件";
+        const reject = document.createElement("button");
+        reject.type = "button";
+        reject.className = "btn";
+        reject.textContent = "拒绝";
+        accept.addEventListener("click", () => acceptOffer());
+        reject.addEventListener("click", () => rejectOffer());
+        buttons.append(accept, reject);
+        offerPanel.replaceChildren(title, list, buttons);
+        offerPanel.classList.remove("hidden");
+        showMessage("收到文件请求。确认前不会接收文件。");
+      }
+
+      function rejectOffer() {
+        if (!currentOffer) return;
+        const { connection, offer } = currentOffer;
+        sendMessage(connection, { type: "reject", transferId: offer.transferId });
+        currentOffer = null;
+        offerPanel.classList.add("hidden");
+        showMessage("已拒绝文件传输。");
+      }
+
+      function acceptOffer() {
+        if (!currentOffer) return;
+        const { connection, offer } = currentOffer;
+        currentTransferId = offer.transferId;
+        currentOffer = null;
+        offerPanel.classList.add("hidden");
+        setBusy(true);
+        updateTransfer("准备接收文件…", 0, 1);
+        sendMessage(connection, { type: "accept", transferId: offer.transferId });
+        showMessage("已接受请求，正在接收文件…");
+      }
+
+      let incomingFile = null;
+
+      function receiveFile(connection, message) {
+        if (!Number.isSafeInteger(message.size) || message.size < 0 ||
+            typeof message.name !== "string" || !Number.isSafeInteger(message.index)) {
+          throw new Error("收到无效的文件信息");
+        }
+        incomingFile = { name: message.name, size: message.size, type: message.mime || "application/octet-stream", index: message.index, parts: [], received: 0, nextChunk: 0 };
+        updateTransfer("正在接收：" + incomingFile.name, 0, incomingFile.size);
+        sendMessage(connection, { type: "ready", transferId: message.transferId, index: message.index });
+      }
+
+      function receiveChunk(connection, message) {
+        if (!incomingFile || message.index !== incomingFile.index || message.chunk !== incomingFile.nextChunk ||
+            !(message.data instanceof ArrayBuffer) || message.data.byteLength > CHUNK_SIZE) {
+          finishWithError(connection, new Error("收到无效的数据块"));
+          return;
+        }
+        incomingFile.parts.push(message.data);
+        incomingFile.received += message.data.byteLength;
+        incomingFile.nextChunk++;
+        updateTransfer("正在接收：" + incomingFile.name, incomingFile.received, incomingFile.size);
+        sendMessage(connection, { type: "ack", transferId: message.transferId, index: message.index, chunk: message.chunk });
+      }
+
+      function finishReceivedFile(connection, message) {
+        if (!incomingFile || message.index !== incomingFile.index || incomingFile.received !== incomingFile.size) {
+          finishWithError(connection, new Error("文件数据不完整"));
+          return;
+        }
+        const blob = new Blob(incomingFile.parts, { type: incomingFile.type });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = incomingFile.name;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        incomingFile = null;
+        sendMessage(connection, { type: "file-saved", transferId: message.transferId, index: message.index });
+      }
+
+      function finishWithError(connection, error) {
+        if (currentTransferId) {
+          try { sendMessage(connection, { type: "cancel", transferId: currentTransferId }); } catch {}
+        }
+        if (pendingReply) pendingReply.reject(error);
+        currentTransferId = null;
+        incomingFile = null;
+        setBusy(false);
+        showMessage(error.message || "传输失败");
+      }
+
+      function formatBytes(bytes) {
+        if (!Number.isFinite(bytes) || bytes < 0) return "未知大小";
+        if (bytes < 1024) return bytes + " B";
+        const units = ["KB", "MB", "GB", "TB"];
+        let value = bytes / 1024;
+        let unit = 0;
+        while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+        return value.toFixed(value >= 10 ? 1 : 2) + " " + units[unit];
+      }
+
+      async function sendFiles() {
+        const destination = remoteIdInput.value.trim();
+        const files = Array.from(fileInput.files || []);
+        if (!destination) { showMessage("请先填写对方的 Peer ID。"); return; }
+        if (!files.length) { showMessage("请先选择至少一个文件。"); return; }
+        if (!peer || !peer.open) { showMessage("PeerJS Cloud 尚未连接，请稍后重试。"); return; }
+        if (destination === ownPeerId) { showMessage("不能连接自己的 Peer ID。"); return; }
+
+        sendButton.disabled = true;
+        transferPanel.classList.remove("hidden");
+        showMessage("正在建立点对点连接…");
+        const connection = peer.connect(destination, { reliable: true });
+        bindConnection(connection);
+
+        try {
+          await new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => reject(new Error("连接对方超时，请检查 Peer ID 并重试。")), 30000);
+            connection.once("open", () => { clearTimeout(timeout); resolve(); });
+            connection.once("error", (error) => { clearTimeout(timeout); reject(error); });
+          });
+          const transferId = crypto.randomUUID();
+          currentTransferId = transferId;
+          const offer = {
+            type: "offer",
+            transferId,
+            files: files.map((file) => ({ name: file.name, size: file.size, mime: file.type || "application/octet-stream" }))
+          };
+          const accepted = waitForReply(connection, transferId, ["accept", "reject"], 120000);
+          sendMessage(connection, offer);
+          const response = await accepted;
+          if (response.type !== "accept") throw new Error("对方拒绝了文件传输。");
+
+          setBusy(true);
+          const totalBytes = files.reduce((total, file) => total + file.size, 0);
+          let sentBytes = 0;
+          for (let index = 0; index < files.length; index++) {
+            const file = files[index];
+            const startWait = waitForReply(connection, transferId, ["ready"]);
+            sendMessage(connection, { type: "file", transferId, index, name: file.name, size: file.size, mime: file.type });
+            await startWait;
+            let chunkNumber = 0;
+            for (let offset = 0; offset < file.size; offset += CHUNK_SIZE) {
+              const buffer = await file.slice(offset, offset + CHUNK_SIZE).arrayBuffer();
+              const ack = waitForReply(connection, transferId, ["ack"]);
+              sendMessage(connection, { type: "chunk", transferId, index, chunk: chunkNumber, data: buffer });
+              const responseAck = await ack;
+              if (responseAck.index !== index || responseAck.chunk !== chunkNumber) throw new Error("收到不匹配的数据确认");
+              chunkNumber++;
+              sentBytes += buffer.byteLength;
+              updateTransfer("正在发送：" + file.name, sentBytes, totalBytes);
+            }
+            const saved = waitForReply(connection, transferId, ["file-saved"]);
+            sendMessage(connection, { type: "file-end", transferId, index });
+            await saved;
+          }
+          sendMessage(connection, { type: "done", transferId });
+          currentTransferId = null;
+          setBusy(false);
+          updateTransfer("全部文件发送完成", totalBytes, totalBytes);
+          showMessage("文件发送完成。");
+        } catch (error) {
+          if (currentTransferId) {
+            try { sendMessage(connection, { type: "cancel", transferId: currentTransferId }); } catch {}
+          }
+          currentTransferId = null;
+          if (pendingReply) pendingReply.reject(error);
+          setBusy(false);
+          showMessage(error.message || "传输失败");
+        }
+      }
+
+      async function copyText(text, successMessage) {
+        try {
+          await navigator.clipboard.writeText(text);
+          showMessage(successMessage);
+        } catch {
+          showMessage("复制失败，请手动选择并复制连接码。");
+        }
+      }
+
+      copyIdButton.addEventListener("click", () => copyText(ownPeerId, "连接码已复制。"));
+      copyLinkButton.addEventListener("click", () => {
+        const url = new URL(window.location.href);
+        url.searchParams.set("peer", ownPeerId);
+        copyText(url.toString(), "分享链接已复制。");
+      });
+      sendButton.addEventListener("click", sendFiles);
+      cancelButton.addEventListener("click", () => cancelActiveTransfer());
+
+      const sharedPeerId = new URLSearchParams(window.location.search).get("peer");
+      if (sharedPeerId) remoteIdInput.value = sharedPeerId;
+
+      if (typeof Peer === "undefined") {
+        setStatus("PeerJS 加载失败，请刷新页面或检查网络。");
+        showMessage("无法加载 PeerJS 库。");
+        return;
+      }
+
+      peer = new Peer(undefined, {
+        host: "0.peerjs.com",
+        port: 443,
+        path: "/",
+        secure: true,
+        debug: 1
+      });
+
+      peer.on("open", (id) => {
+        ownPeerId = id;
+        peerIdLabel.textContent = id;
+        copyIdButton.disabled = false;
+        copyLinkButton.disabled = false;
+        sendButton.disabled = false;
+        setStatus("已连接 PeerJS Cloud，等待点对点连接。", true);
+      });
+      peer.on("connection", (connection) => {
+        bindConnection(connection);
+        showMessage("对方已连接，等待文件请求…");
+      });
+      peer.on("disconnected", () => {
+        setStatus("与 PeerJS Cloud 的信令连接已断开，正在重连…");
+        peer.reconnect();
+      });
+      peer.on("error", (error) => {
+        setStatus("信令连接错误：" + error.message);
+        showMessage("PeerJS 错误：" + error.message);
+      });
+    })();
+  </script>
+</body>
+</html>
+
