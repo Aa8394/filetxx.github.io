@@ -630,6 +630,7 @@ window.__QR_SOURCES = [
     setPeer: function (p) { peer = p; },
     sig: function () { return { list: sigList, active: activeSig }; },
     myId: function () { return myId; },
+    parseIce: parseIce,
     startSignaling: startSignaling,
     MAX_LIST_ROWS: MAX_LIST_ROWS,
     shortId: shortId, safeName: safeName, rand: rand, $: $
@@ -908,6 +909,8 @@ window.__QR_SOURCES = [
       try { c.send({ t: 'ping' }); } catch (e) {}
       if (Date.now() - rec.lastSeen > 15000) paintConn(rec, '连接已中断', 'err');
     }, 5000);
+    if (c.peerConnection) describeLink(c, rec);
+    else setTimeout(function () { if (!c.open && c.peerConnection) describeLink(c, rec); }, 400);
     c.on('open', function () {
       rec.opened = true;
       paintConn(rec, '等待对方选择文件', 'live');
@@ -1012,8 +1015,10 @@ window.__QR_SOURCES = [
           settled = true;
           var label = { host: '局域网直连', srflx: '公网直连（STUN 打洞）', relay: '中继转发（TURN）' }[rt] || ('已连接（' + rt + '）');
           rec.els.who.textContent = '连接码 ' + shortPeers(rec) + ' · ' + label;
-          rec.els.tag.textContent = '已连接';
-          rec.els.tag.className = 'tag live';
+          if (rec.els.tag.textContent === '握手中' || rec.els.tag.textContent === '打洞失败') {
+            rec.els.tag.textContent = '已连接';
+            rec.els.tag.className = 'tag live';
+          }
           $('info-link').textContent = label;
         }).catch(function () {});
       };
@@ -1028,6 +1033,11 @@ window.__QR_SOURCES = [
           L.log('ICE 诊断（发送方）：本端候选 ' + (kinds.join(', ') || '无') + '，尚无成功链路。');
           if (kinds.indexOf('srflx') < 0) L.log('未拿到公网映射候选（srflx）：STUN 不可达或被运营商拦截，检查 ICE 列表或换网。');
           if (kinds.indexOf('relay') < 0) L.log('无 TURN 中继候选：若双方均为对称 NAT（如手机流量 CGNAT），必须配置可用的 TURN 才能连通。');
+          if (rec && rec.els && rec.els.tag) {
+            rec.els.tag.textContent = '打洞未成功';
+            rec.els.tag.className = 'tag err';
+          }
+          $('info-link').textContent = '打洞未成功（无可用链路）';
         }).catch(function () {});
       }, 12000);
     } catch (e) {}
@@ -1523,15 +1533,27 @@ window.__QR_SOURCES = [
     } catch (e) {}
   }
 
-  function connectTo(target, manual) {
+  function connectTo(target, manual, withTurn) {
     var p = C.getPeer();
     if (!p || !p.open) { L.notice('信令尚未连通，稍等片刻会自动重试。', 'warn'); return; }
     if (conn) { try { conn.close(); } catch (e) {} conn = null; }
     $('r-info-peer').textContent = target;
     C.__recvTag('正在连接发送方', 'live');
-    setLinkTag('正在打洞…', '');
-    var c = p.connect(target, { reliable: true, serialization: 'binary', metadata: 'p2p-file-recv' });
+    setLinkTag(withTurn ? '正在打洞…（含 TURN 中继）' : '正在打洞…', '');
+    var iceAll = (C.parseIce ? C.parseIce() : []);
+    var iceFast = iceAll.filter(function (it) { return /^stun:/i.test(String(it.urls)); });
+    var useList = (withTurn || !iceFast.length) ? iceAll : iceFast;
+    var c = p.connect(target, { reliable: true, serialization: 'binary', metadata: 'p2p-file-recv', config: { iceServers: useList } });
     conn = c;
+    if (c.peerConnection) describeLink(c);
+    else setTimeout(function () { if (!c.open && c.peerConnection) describeLink(c); }, 400);
+    if (!withTurn && iceFast.length && iceFast.length < iceAll.length) {
+      setTimeout(function () {
+        if (c.open || conn !== c) return;
+        L.log('3 秒未打洞成功，改用 TURN 中继重新连接…');
+        connectTo(target, manual, true);
+      }, 3000);
+    }
     c.on('open', function () {
       retry = 0;
       lastSeen = Date.now();
