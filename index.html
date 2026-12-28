@@ -136,6 +136,8 @@
       let currentOffer = null;
       let currentTransferId = null;
       let pendingReply = null;
+      let reconnectTimer = null;
+      let reconnectAttempts = 0;
 
       function showMessage(text) {
         messageBox.textContent = text;
@@ -145,6 +147,22 @@
       function setStatus(text, ready = false) {
         statusText.textContent = text;
         statusDot.classList.toggle("ready", ready);
+      }
+
+      function schedulePeerReconnect() {
+        if (!peer || peer.destroyed || peer.open || !ownPeerId || reconnectTimer) return;
+        const delay = Math.min(1000 * 2 ** reconnectAttempts, 30000);
+        reconnectAttempts++;
+        reconnectTimer = setTimeout(() => {
+          reconnectTimer = null;
+          if (!peer || peer.destroyed || peer.open || !ownPeerId) return;
+          try {
+            peer.reconnect();
+          } catch {
+            setStatus("与 PeerJS Cloud 的信令连接已断开，正在重连…");
+            schedulePeerReconnect();
+          }
+        }, delay);
       }
 
       function updateTransfer(label, done, total) {
@@ -474,6 +492,11 @@
 
       peer.on("open", (id) => {
         ownPeerId = id;
+        reconnectAttempts = 0;
+        if (reconnectTimer) {
+          clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
         peerIdLabel.textContent = id;
         copyIdButton.disabled = false;
         copyLinkButton.disabled = false;
@@ -486,9 +509,15 @@
       });
       peer.on("disconnected", () => {
         setStatus("与 PeerJS Cloud 的信令连接已断开，正在重连…");
-        peer.reconnect();
+        schedulePeerReconnect();
       });
       peer.on("error", (error) => {
+        const reconnectable = ["network", "socket-error", "socket-closed"].includes(error.type);
+        if (reconnectable && ownPeerId) {
+          setStatus("与 PeerJS Cloud 的信令连接已断开，正在重连…");
+          schedulePeerReconnect();
+          return;
+        }
         setStatus("信令连接错误：" + error.message);
         showMessage("PeerJS 错误：" + error.message);
       });
