@@ -1,499 +1,1002 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f7fb">
-  <title>点对点文件传输</title>
-  <style>
-    :root {
-      color-scheme: light;
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color: #172033;
-      background: #f5f7fb;
-      font-synthesis: none;
-      text-rendering: optimizeLegibility;
-      --blue: #315ee8;
-      --muted: #64708a;
-      --border: #e2e7f0;
-    }
-
-    * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; }
-    button, input { font: inherit; }
-    button { cursor: pointer; }
-    button:disabled { cursor: not-allowed; opacity: .55; }
-    .page { width: min(760px, calc(100% - 32px)); margin: 0 auto; padding: 48px 0 56px; }
-    header { margin-bottom: 28px; }
-    .eyebrow { color: var(--blue); font-size: .78rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
-    h1 { margin: 8px 0; font-size: clamp(1.8rem, 5vw, 2.45rem); letter-spacing: -.04em; }
-    header p, .hint { color: var(--muted); line-height: 1.65; }
-    .card { padding: 24px; margin: 16px 0; border: 1px solid var(--border); border-radius: 18px; background: #fff; box-shadow: 0 8px 28px #1e2b4710; }
-    .card h2 { margin: 0 0 16px; font-size: 1.12rem; }
-    .status { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: .92rem; }
-    .dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: #9aa4b6; }
-    .dot.ready { background: #1ea66a; box-shadow: 0 0 0 4px #1ea66a1a; }
-    .id-row { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
-    .peer-id { min-width: 0; flex: 1; padding: 12px 14px; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 10px; background: #f8f9fc; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92rem; }
-    label { display: block; margin: 18px 0 7px; font-size: .9rem; font-weight: 650; }
-    input[type="text"] { width: 100%; padding: 12px 13px; border: 1px solid #d5dbea; border-radius: 10px; outline: none; }
-    input[type="text"]:focus { border-color: var(--blue); box-shadow: 0 0 0 3px #315ee81b; }
-    input[type="file"] { display: block; width: 100%; padding: 12px; border: 1px dashed #cbd3e2; border-radius: 10px; background: #fafbfe; }
-    .button-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
-    .btn { padding: 11px 16px; border: 1px solid var(--border); border-radius: 10px; background: #fff; color: #263149; font-weight: 650; }
-    .btn:hover:not(:disabled) { background: #f7f8fc; }
-    .btn.primary { border-color: var(--blue); background: var(--blue); color: #fff; }
-    .btn.primary:hover:not(:disabled) { background: #244ed0; }
-    .hint { margin: 10px 0 0; font-size: .84rem; }
-    .notice { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: #f2f5ff; color: #465679; font-size: .88rem; line-height: 1.55; }
-    .hidden { display: none !important; }
-    .offer { margin-top: 16px; padding: 16px; border: 1px solid #cbd7ff; border-radius: 12px; background: #f7f8ff; }
-    .offer ul { padding-left: 20px; margin: 10px 0; color: #39445b; }
-    .offer li { margin: 5px 0; overflow-wrap: anywhere; }
-    .transfer { margin-top: 18px; }
-    .transfer-top { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; color: #39445b; font-size: .88rem; }
-    .transfer-top span:first-child { overflow-wrap: anywhere; }
-    progress { width: 100%; height: 10px; accent-color: var(--blue); }
-    footer { margin-top: 24px; color: var(--muted); font-size: .82rem; line-height: 1.6; }
-    @media (max-width: 520px) {
-      .page { padding-top: 32px; }
-      .card { padding: 19px; }
-      .id-row { align-items: stretch; flex-direction: column; }
-      .id-row .btn { width: 100%; }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f1729">
+<meta name="description" content="基于 WebRTC 数据通道的点对点文件传输网页，支持多路免费信令服务器容错，可直接部署到 GitHub Pages。">
+<title>P2P 文件直传 · WebRTC + PeerJS Cloud</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0f1729;
+    --panel: #16213a;
+    --panel-2: #1c2947;
+    --line: #27355a;
+    --text: #e8edf9;
+    --muted: #93a1c4;
+    --accent: #5b8cff;
+    --accent-dim: #3f6ae0;
+    --ok: #35d39a;
+    --warn: #f0b94a;
+    --err: #ff7a7a;
+    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(120% 90% at 50% -10%, #1b2b52 0%, var(--bg) 55%); background-color: var(--bg); color: var(--text); }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); border-radius: 10px; padding: 11px 15px; min-height: 44px; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #0b1220; font-weight: 650; }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-dim); }
+  .wrap { width: min(1080px, calc(100% - 28px)); margin: 0 auto; padding: 30px 0 56px; }
+  header h1 { font-size: clamp(1.45rem, 4.2vw, 2.1rem); margin: 6px 0 8px; letter-spacing: -.02em; }
+  header .kicker { color: var(--accent); font-size: .76rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+  header p { color: var(--muted); line-height: 1.7; margin: 0; max-width: 74ch; }
+  .grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); margin-top: 22px; }
+  @media (min-width: 900px) { .grid { grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); align-items: start; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; min-width: 0; }
+  .card + .card { margin-top: 16px; }
+  .card h2 { margin: 0 0 4px; font-size: 1.02rem; }
+  .card .sub { color: var(--muted); font-size: .85rem; line-height: 1.6; margin: 0 0 14px; }
+  .status { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 14px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: 0 0 auto; margin-top: 5px; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 0 4px rgba(53,211,154,.16); }
+  .dot.warn { background: var(--warn); box-shadow: 0 0 0 4px rgba(240,185,74,.16); }
+  .dot.err { background: var(--err); box-shadow: 0 0 0 4px rgba(255,122,122,.16); }
+  .status-text { font-size: .9rem; line-height: 1.5; }
+  .status-text small { display: block; color: var(--muted); margin-top: 3px; }
+  .id-box { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .id-value { flex: 1 1 220px; min-width: 0; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: #101a30; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9rem; overflow-wrap: anywhere; }
+  label { display: block; margin: 14px 0 6px; font-size: .88rem; font-weight: 600; }
+  label span { color: var(--muted); font-weight: 400; }
+  input[type=text], input[type=url], input[type=password] { width: 100%; padding: 11px 12px; border: 1px solid var(--line); background: #101a30; border-radius: 10px; min-height: 44px; }
+  input[type=file] { width: 100%; padding: 11px; border: 1px dashed var(--line); background: #101a30; border-radius: 10px; color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 14px; }
+  .row button { flex: 1 1 auto; }
+  ul.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  ul.list li { display: flex; align-items: center; gap: 9px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: #101a30; font-size: .85rem; }
+  ul.list li .txt { flex: 1 1 auto; min-width: 0; }
+  ul.list li .txt b { display: block; }
+  ul.list li .txt code { color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
+  .tag { font-size: .7rem; padding: 2px 7px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .tag.live { color: #06281d; background: var(--ok); border-color: var(--ok); font-weight: 700; }
+  .tag.off { color: var(--err); border-color: #4a2b3a; }
+  .icon-btn { min-height: 34px; padding: 5px 9px; font-size: .78rem; }
+  .add-sig { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .add-sig input { flex: 1 1 220px; }
+  .check { display: flex; align-items: flex-start; gap: 9px; margin-top: 12px; font-size: .85rem; color: var(--muted); line-height: 1.55; }
+  .check input { width: 18px; height: 18px; margin-top: 1px; flex: 0 0 auto; }
+  .check label { margin: 0; font-weight: 400; }
+  .progress { margin-top: 16px; }
+  .progress .head { display: flex; justify-content: space-between; gap: 12px; font-size: .84rem; color: var(--muted); margin-bottom: 7px; }
+  .progress .head span:first-child { overflow-wrap: anywhere; }
+  .bar { height: 9px; border-radius: 999px; background: #101a30; overflow: hidden; border: 1px solid var(--line); }
+  .bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #4f7dff, #6ee7b7); transition: width .18s linear; }
+  .bar.recv i { background: linear-gradient(90deg, #35d39a, #a7f3d0); }
+  .notice { margin-top: 14px; padding: 11px 13px; border-radius: 10px; background: #101a30; border: 1px solid var(--line); font-size: .85rem; line-height: 1.6; color: var(--muted); }
+  .notice.err { border-color: #5a2c3c; color: #ffc7c7; }
+  .notice.ok { border-color: #245b48; color: #b6f2da; }
+  .offer { margin-top: 14px; border: 1px solid #3b56a8; background: #131f3c; border-radius: 12px; padding: 13px; }
+  .offer strong { display: block; margin-bottom: 8px; font-size: .93rem; }
+  .offer ul { margin: 0 0 10px; padding-left: 18px; font-size: .84rem; color: var(--muted); }
+  .offer li { margin: 4px 0; overflow-wrap: anywhere; }
+  .files { margin-top: 12px; display: grid; gap: 8px; }
+  .files a { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid #245b48; border-radius: 10px; background: #12252a; color: #cdfbec; text-decoration: none; font-size: .84rem; }
+  .files a span:first-child { overflow-wrap: anywhere; }
+  .log { margin-top: 14px; max-height: 190px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: #0c1424; padding: 10px 12px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .76rem; line-height: 1.7; color: var(--muted); }
+  .log div + div { margin-top: 3px; }
+  details { margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 4px 14px; }
+  details summary { cursor: pointer; padding: 10px 0; font-weight: 600; font-size: .92rem; }
+  details[open] summary { border-bottom: 1px solid var(--line); }
+  details .body { padding: 12px 0 12px; font-size: .87rem; color: var(--muted); line-height: 1.75; }
+  details .body ol, details .body ul { padding-left: 20px; margin: 8px 0; }
+  details .body li { margin: 5px 0; }
+  details .body code, .inline-code { background: #0c1424; border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; font-size: .82em; color: #cdd9f5; }
+  details .body pre { background: #0c1424; border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; overflow: auto; font-size: .78rem; line-height: 1.6; color: #cdd9f5; }
+  .hide { display: none !important; }
+  footer { margin-top: 20px; color: var(--muted); font-size: .8rem; line-height: 1.7; }
+</style>
 </head>
 <body>
-  <main class="page">
-    <header>
-      <div class="eyebrow">WebRTC · PeerJS Cloud</div>
-      <h1>点对点文件传输</h1>
-      <p>文件通过浏览器之间的 WebRTC 数据通道直接传送，不经过本网页或信令服务器中转。</p>
-    </header>
+<div class="wrap">
+  <header>
+    <div class="kicker">WebRTC DataChannel · PeerJS Cloud</div>
+    <h1>点对点文件直传</h1>
+    <p>单个 HTML 文件即可部署到 GitHub Pages。浏览器之间通过 WebRTC 数据通道直接传文件，文件内容不经过任何服务器；免费信令服务器支持多路并发竞速与自动故障转移，任意一路可用即可完成握手。</p>
+  </header>
 
-    <section class="card" aria-labelledby="connection-title">
-      <h2 id="connection-title">① 分享你的连接码</h2>
-      <div class="status" role="status" aria-live="polite">
-        <span id="status-dot" class="dot"></span>
-        <span id="connection-status">正在连接 PeerJS Cloud…</span>
-      </div>
-      <div class="id-row">
-        <div id="peer-id" class="peer-id" aria-label="你的 Peer ID">等待分配…</div>
-        <button id="copy-id" class="btn" type="button" disabled>复制连接码</button>
-        <button id="copy-link" class="btn" type="button" disabled>复制分享链接</button>
-      </div>
-      <p class="hint">把连接码或分享链接发给对方。连接码仅在本次页面打开期间有效。</p>
-    </section>
+  <div class="grid">
+    <!-- 左列：连接 -->
+    <div>
+      <section class="card" aria-labelledby="t-conn">
+        <h2 id="t-conn">1. 连接信令网络</h2>
+        <p class="sub">信令只交换连接信息，建立成功后文件在两端之间直连传输。</p>
+        <div class="status">
+          <span class="dot" id="dot"></span>
+          <span class="status-text" id="status-text" role="status" aria-live="polite">正在竞速连接信令服务器…</span>
+        </div>
+        <div class="id-box">
+          <div class="id-value" id="my-id">等待分配…</div>
+          <button id="copy-id" class="icon-btn" type="button" disabled>复制连接码</button>
+          <button id="copy-link" class="icon-btn" type="button" disabled>复制链接</button>
+        </div>
+        <div class="check">
+          <input type="checkbox" id="auto-retry" checked>
+          <label for="auto-retry">全部信令都不可用时自动重试（推荐，可应对免费服务临时抖动）</label>
+        </div>
+      </section>
 
-    <section class="card" aria-labelledby="send-title">
-      <h2 id="send-title">② 选择文件并连接对方</h2>
-      <label for="remote-id">对方的 Peer ID</label>
-      <input id="remote-id" type="text" autocomplete="off" spellcheck="false" placeholder="粘贴对方分享的连接码">
-      <label for="files">要发送的文件</label>
-      <input id="files" type="file" multiple>
-      <div class="button-row">
-        <button id="send" class="btn primary" type="button" disabled>连接并发送</button>
-        <button id="cancel" class="btn hidden" type="button">取消传输</button>
-      </div>
-      <p class="hint">接收方需要在页面中确认后才会开始接收。传输中的文件会暂存在浏览器内存中，请确保设备有足够空间。</p>
-      <div id="incoming-offer" class="offer hidden" aria-live="polite"></div>
-      <div id="transfer" class="transfer hidden" aria-live="polite">
-        <div class="transfer-top"><span id="transfer-label"></span><span id="transfer-percent">0%</span></div>
-        <progress id="transfer-progress" max="100" value="0"></progress>
-      </div>
-      <div id="message" class="notice hidden" role="status" aria-live="polite"></div>
-    </section>
+      <section class="card" aria-labelledby="t-sig">
+        <h2 id="t-sig">2. 免费信令服务器</h2>
+        <p class="sub">列表中的地址会全部同时竞速，最先接通的一路胜出，其余自动关闭；当前路掉线时按列表重新竞速。可长期免费免注册使用的 PeerJS 协议信令目前只有官方 PeerJS Cloud 一家稳定，建议再自建一路或填入你找到的第三方实例，多路一起用可大幅降低连不上的概率。列表保存在本机浏览器。</p>
+        <ul class="list" id="sig-list"></ul>
+        <div class="add-sig">
+          <input type="url" id="sig-url" placeholder="添加地址，例如 https://your-peerjs.example.com/" spellcheck="false">
+          <button id="add-sig" type="button">添加</button>
+        </div>
+        <div class="check">
+          <input type="checkbox" id="show-advanced">
+          <label for="show-advanced">使用自己的 STUN / TURN 服务器（对方在严格内网 / NAT 后需要）</label>
+        </div>
+        <div id="ice-box" class="hide">
+          <label for="ice-urls">ICE 服务器地址 <span>每行一条，可含 用户名:密码</span></label>
+          <textarea id="ice-urls" rows="4" style="width:100%;padding:11px 12px;border:1px solid var(--line);background:#101a30;border-radius:10px;font-family:ui-monospace,Menlo,monospace;font-size:.82rem;"></textarea>
+          <button id="ice-apply" type="button" style="margin-top:10px;width:100%;">应用并重新连接</button>
+        </div>
+      </section>
 
-    <footer>
-      PeerJS Cloud 只用于交换连接信息；成功建立连接后，文件在两台设备间直接传输。网络或防火墙限制可能导致某些设备无法直连。本页面使用免费公共信令服务，请勿用来传送敏感文件。
-    </footer>
-  </main>
+      <section class="card" aria-labelledby="t-recv">
+        <h2 id="t-recv">3. 接收与下载</h2>
+        <p class="sub">对方发来文件时会先征求你的确认；确认前不会接收任何数据。</p>
+        <div class="check">
+          <input type="checkbox" id="stream-save">
+          <label for="stream-save">边收边存到磁盘（仅 Chrome / Edge 支持，适合大文件，可避免占满内存）</label>
+        </div>
+        <div class="offer hide" id="offer"></div>
+        <div class="progress hide" id="recv-progress">
+          <div class="head"><span id="recv-label">准备接收…</span><span id="recv-percent">0%</span></div>
+          <div class="bar recv"><i id="recv-bar"></i></div>
+        </div>
+        <div class="files" id="saved-files"></div>
+        <div class="notice hide" id="notice" role="status" aria-live="polite"></div>
+      </section>
+    </div>
 
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script>
-    (() => {
-      const $ = (id) => document.getElementById(id);
-      const statusText = $("connection-status");
-      const statusDot = $("status-dot");
-      const peerIdLabel = $("peer-id");
-      const copyIdButton = $("copy-id");
-      const copyLinkButton = $("copy-link");
-      const remoteIdInput = $("remote-id");
-      const fileInput = $("files");
-      const sendButton = $("send");
-      const cancelButton = $("cancel");
-      const offerPanel = $("incoming-offer");
-      const transferPanel = $("transfer");
-      const transferLabel = $("transfer-label");
-      const transferPercent = $("transfer-percent");
-      const transferProgress = $("transfer-progress");
-      const messageBox = $("message");
+    <!-- 右列：发送 -->
+    <div>
+      <section class="card" aria-labelledby="t-send">
+        <h2 id="t-send">4. 发送文件给对方</h2>
+        <p class="sub">把左侧连接码或分享链接发给对方，双方都在同一页面即可互传。</p>
+        <label for="remote-id">对方的连接码（Peer ID）</label>
+        <input type="text" id="remote-id" spellcheck="false" autocomplete="off" placeholder="粘贴对方分享的连接码">
+        <label for="file-input">选择文件 <span>可多选，建议单文件不超过 1GB</span></label>
+        <input type="file" id="file-input" multiple>
+        <div class="row">
+          <button id="send-btn" class="btn-primary" type="button" disabled>连接并发送</button>
+          <button id="cancel-btn" type="button" class="hide">取消传输</button>
+        </div>
+        <div class="progress hide" id="send-progress">
+          <div class="head"><span id="send-label">准备发送…</span><span id="send-percent">0%</span></div>
+          <div class="bar"><i id="send-bar"></i></div>
+        </div>
+        <div class="log hide" id="log" aria-live="off"></div>
+      </section>
 
-      const CHUNK_SIZE = 64 * 1024;
-      let peer;
-      let ownPeerId = "";
-      let activeConnection = null;
-      let currentOffer = null;
-      let currentTransferId = null;
-      let pendingReply = null;
+      <section class="card" aria-labelledby="t-info">
+        <h2 id="t-info">连接信息</h2>
+        <ul class="list" id="info-list">
+          <li><span class="txt"><b>当前信令</b><code id="info-sig">-</code></span><span class="tag" id="info-sig-n">-</span></li>
+          <li><span class="txt"><b>连接方式</b><code id="info-link">未连接</code></span><span class="tag" id="info-tag">待机</span></li>
+          <li><span class="txt"><b>本端 ID</b><code id="info-id">-</code></span></li>
+        </ul>
+      </section>
+    </div>
+  </div>
 
-      function showMessage(text) {
-        messageBox.textContent = text;
-        messageBox.classList.remove("hidden");
+  <details>
+    <summary>部署到 GitHub Pages（以及信令服务器说明）</summary>
+    <div class="body">
+      <p><b>方式一：直接上传</b></p>
+      <ol>
+        <li>新建仓库，把本文件重命名为 <code>index.html</code> 放到仓库根目录（或 <code>docs/</code> 目录）。</li>
+        <li>仓库 Settings → Pages → Source 选择 <code>main 分支 / 根目录</code>，保存。</li>
+        <li>等待部署完成后访问 <code>https://你的用户名.github.io/仓库名/</code>。GitHub Pages 自带 HTTPS，WebRTC 与 PeerJS 的加密信令均可正常工作。</li>
+      </ol>
+      <p><b>方式二：命令行</b></p>
+      <pre>git init
+git add index.html
+git commit -m "p2p file transfer"
+git branch -M main
+git remote add origin https://github.com/你的用户名/仓库名.git
+git push -u origin main
+# 然后在仓库 Settings -> Pages 开启 GitHub Pages</pre>
+      <p><b>关于信令服务器</b></p>
+      <ul>
+        <li>默认使用官方免费信令 <code>0.peerjs.com</code>（PeerJS Cloud），免费、无需注册、开箱可用，也是目前唯一长期稳定的免费 PeerJS 协议服务。</li>
+        <li>页面把信令列表实现为竞速池：启动时同时向每一路发起握手，先接通者胜出并保留，其余立即关闭；该路掉线时按整个列表重新竞速，20 秒超时并自动按轮次退避重试。你把几路填进列表，就有几路同时为你工作。</li>
+        <li>ICE 层同样内置多路免费服务器：Google STUN 两组、Cloudflare STUN、Twilio STUN，以及 OpenRelay 项目的公共免费 TURN（<code>openrelay.metered.ca</code>，凭据 <code>openrelayproject / openrelayproject</code>）。公共 TURN 可能被限流或下线，重要用途建议自建 TURN（如 <code>coturn</code>）并在"使用自己的 STUN / TURN 服务器"中替换。</li>
+        <li>免费公共 PeerJS 实例稳定性无法保证，建议再自建一路做兜底：GitHub 搜索 <code>peerjs/PeerJS-server</code>，或用一行 Docker 命令 <code>docker run -p 443:443 peerjs/peerjs-server</code>，部署到 Railway / Fly.io / 自己的 VPS 后，把域名填进上方"添加"输入框即可，同一列表内可与免费服务共存。</li>
+        <li>若两端都处于对称 NAT（部分公司网、校园网、4G/5G 网络），仅有 STUN 无法直连，需要 TURN 中继：勾选"使用自己的 STUN / TURN 服务器"填入地址。公共免费 TURN 常被关闭，不建议长期依赖。</li>
+      </ul>
+      <p><b>说明</b>：本页面为纯静态文件，不含后端、不收集数据；文件只在两端浏览器之间传输。请勿用于传输敏感文件，连接码在页面关闭后即失效。</p>
+    </div>
+  </details>
+
+  <footer>提示：传输期间请保持本页面处于打开状态，移动端切到后台可能被系统中断。</footer>
+</div>
+
+<script>
+/* ===== PeerJS 库加载器：多 CDN 依次回退 ===== */
+(function () {
+  var SOURCES = [
+    'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js',
+    'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js'
+  ];
+  window.__loadPeerjs = function (done) {
+    var i = 0;
+    (function next() {
+      if (typeof Peer !== 'undefined') { done(null); return; }
+      if (i >= SOURCES.length) { done(new Error('PeerJS 库加载失败')); return; }
+      var s = document.createElement('script');
+      s.src = SOURCES[i++];
+      s.onload = function () { typeof Peer !== 'undefined' ? done(null) : next(); };
+      s.onerror = function () { next(); };
+      document.head.appendChild(s);
+    })();
+  };
+})();
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var CHUNK = 256 * 1024;              // 数据块 256KB
+  var HIGH_WATER = 8 * 1024 * 1024;    // 发送缓冲高水位
+  var SIG_TIMEOUT = 20000;             // 单路信令超时
+  var STORE_KEY = 'p2p_signal_list_v1';
+  var STORE_ICE = 'p2p_ice_list_v1';
+
+  var DEFAULT_SIG = [
+    { id: 'cloud', name: 'PeerJS Cloud（官方免费，推荐）', url: 'https://0.peerjs.com/' }
+  ];
+
+  var DEFAULT_ICE = [
+    'stun:stun.l.google.com:19302',
+    'stun:stun1.l.google.com:19302',
+    'stun:stun.cloudflare.com:3478',
+    'stun:global.stun.twilio.com:3478',
+    'turn:openrelay.metered.ca:80 openrelayproject openrelayproject',
+    'turn:openrelay.metered.ca:443 openrelayproject openrelayproject'
+  ];
+
+  var sigList = loadSig();
+  var peers = [];            // 竞速中的 Peer 实例
+  var peer = null;           // 胜出的 Peer
+  var activeSig = null;      // 胜出的信令配置
+  var myId = '';
+  var conn = null;           // 当前数据连接
+  var sendState = null;      // 发送状态
+  var recvState = null;      // 接收状态
+  var fatalStop = false;
+
+  /* ---------------- 工具 ---------------- */
+  function log(msg) {
+    var box = $('log');
+    box.classList.remove('hide');
+    var d = document.createElement('div');
+    var t = new Date();
+    d.textContent = '[' + pad(t.getHours()) + ':' + pad(t.getMinutes()) + ':' + pad(t.getSeconds()) + '] ' + msg;
+    box.appendChild(d);
+    box.scrollTop = box.scrollHeight;
+    while (box.children.length > 220) box.removeChild(box.firstChild);
+  }
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+
+  function notice(text, kind) {
+    var n = $('notice');
+    n.textContent = text;
+    n.className = 'notice' + (kind ? ' ' + kind : '');
+  }
+  function clearNotice() { $('notice').className = 'notice hide'; }
+
+  function setStatus(text, kind, sub) {
+    $('status-text').textContent = text;
+    $('dot').className = 'dot' + (kind ? ' ' + kind : '');
+    var small = $('status-text').querySelector('small');
+    if (small) small.remove();
+    if (sub) {
+      var s = document.createElement('small');
+      s.textContent = sub;
+      $('status-text').appendChild(s);
+    }
+  }
+
+  function fmtSize(b) {
+    if (!isFinite(b) || b < 0) return '未知';
+    if (b < 1024) return b + ' B';
+    var u = ['KB', 'MB', 'GB', 'TB'], v = b / 1024, i = 0;
+    while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+    return (v >= 10 ? v.toFixed(1) : v.toFixed(2)) + ' ' + u[i];
+  }
+
+  function loadSig() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (raw) {
+        var arr = JSON.parse(raw);
+        if (Array.isArray(arr) && arr.length) return arr;
       }
+    } catch (e) {}
+    return DEFAULT_SIG.slice();
+  }
+  function saveSig() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(sigList)); } catch (e) {}
+  }
+  function loadIce() {
+    try {
+      var raw = localStorage.getItem(STORE_ICE);
+      if (raw) return raw;
+    } catch (e) {}
+    return DEFAULT_ICE.join('\n');
+  }
+  function parseIce() {
+    var lines = ($('ice-urls').value || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+    var out = [];
+    lines.forEach(function (line) {
+      var m = line.split(' ');
+      var url = m[0];
+      if (!/^(stun|turn|transports?):/i.test(url)) return;
+      var item = { urls: url };
+      if (m[1]) item.username = m[1];
+      if (m[2]) item.credential = m[2];
+      out.push(item);
+    });
+    if (!out.length) out = DEFAULT_ICE.map(function (u) { return { urls: u }; });
+    return out;
+  }
 
-      function setStatus(text, ready = false) {
-        statusText.textContent = text;
-        statusDot.classList.toggle("ready", ready);
-      }
+  function parseSigUrl(url, name) {
+    var u;
+    try { u = new URL(url); } catch (e) { return null; }
+    if (!/^https?:$/.test(u.protocol)) return null;
+    var path = u.pathname || '/';
+    if (path === '') path = '/';
+    return {
+      id: 'u' + Date.now().toString(36),
+      name: name || u.hostname,
+      url: u.origin + path
+    };
+  }
 
-      function updateTransfer(label, done, total) {
-        transferPanel.classList.remove("hidden");
-        transferLabel.textContent = label;
-        const percent = total === 0 ? 100 : Math.min(100, Math.floor(done / total * 100));
-        transferPercent.textContent = percent + "%";
-        transferProgress.value = percent;
-      }
-
-      function setBusy(busy) {
-        sendButton.disabled = busy || !peer || !peer.open;
-        cancelButton.classList.toggle("hidden", !busy);
-      }
-
-      function sendMessage(connection, message) {
-        if (!connection.open) throw new Error("连接已断开");
-        connection.send(message);
-      }
-
-      function waitForReply(connection, transferId, types, timeout = 60000) {
-        if (pendingReply) return Promise.reject(new Error("传输状态冲突"));
-        return new Promise((resolve, reject) => {
-          const timer = setTimeout(() => {
-            pendingReply = null;
-            reject(new Error("等待对方响应超时"));
-          }, timeout);
-          pendingReply = {
-            transferId,
-            types,
-            resolve: (message) => { clearTimeout(timer); pendingReply = null; resolve(message); },
-            reject: (error) => { clearTimeout(timer); pendingReply = null; reject(error); }
-          };
+  function renderSig() {
+    var ul = $('sig-list');
+    ul.textContent = '';
+    sigList.forEach(function (item) {
+      var li = document.createElement('li');
+      var txt = document.createElement('span');
+      txt.className = 'txt';
+      var b = document.createElement('b');
+      b.textContent = item.name;
+      var code = document.createElement('code');
+      code.textContent = item.url;
+      txt.appendChild(b); txt.appendChild(code);
+      var tag = document.createElement('span');
+      tag.className = 'tag';
+      if (activeSig && activeSig.id === item.id) { tag.className = 'tag live'; tag.textContent = '使用中'; }
+      else if (item.failed) { tag.className = 'tag off'; tag.textContent = '本次失败'; }
+      else { tag.textContent = '待命'; }
+      li.appendChild(txt); li.appendChild(tag);
+      if (item.id.indexOf('cloud') !== 0) {
+        var del = document.createElement('button');
+        del.type = 'button'; del.className = 'icon-btn'; del.textContent = '删除';
+        del.addEventListener('click', function () {
+          sigList = sigList.filter(function (x) { return x.id !== item.id; });
+          saveSig(); renderSig();
         });
+        li.appendChild(del);
       }
+      ul.appendChild(li);
+    });
+  }
 
-      function cancelActiveTransfer(reason = "传输已取消") {
-        if (activeConnection && currentTransferId) {
-          try { sendMessage(activeConnection, { type: "cancel", transferId: currentTransferId }); } catch {}
-        }
-        if (pendingReply) pendingReply.reject(new Error(reason));
-        currentTransferId = null;
-        currentOffer = null;
-        offerPanel.classList.add("hidden");
-        setBusy(false);
-        showMessage(reason);
-      }
+  /* ---------------- 信令竞速 ---------------- */
+  function makePeer(cfg) {
+    var u;
+    try { u = new URL(cfg.url); } catch (e) { return null; }
+    var secure = u.protocol === 'https:';
+    var opts = {
+      key: 'peerjs',
+      host: u.hostname,
+      path: u.pathname || '/',
+      secure: secure,
+      debug: 0,
+      config: { iceServers: parseIce() },
+      // 端口：https 默认 443，显式端口优先
+      port: u.port ? parseInt(u.port, 10) : (secure ? 443 : 80)
+    };
+    return new Peer(undefined, opts);
+  }
 
-      function handleConnectionData(connection, message) {
-        if (!message || typeof message !== "object") return;
-        if (message.type === "offer") {
-          showIncomingOffer(connection, message);
-          return;
-        }
-        if (message.type === "cancel") {
-          if (currentTransferId === message.transferId) {
-            if (pendingReply) pendingReply.reject(new Error("对方取消了传输"));
-            currentTransferId = null;
-            currentOffer = null;
-            offerPanel.classList.add("hidden");
-            setBusy(false);
-            showMessage("对方取消了传输");
-          }
-          return;
-        }
-        if (pendingReply &&
-            pendingReply.transferId === message.transferId &&
-            pendingReply.types.includes(message.type)) {
-          pendingReply.resolve(message);
-          return;
-        }
-        if (message.type === "file" && currentTransferId === message.transferId) {
-          receiveFile(connection, message).catch((error) => finishWithError(connection, error));
-        } else if (message.type === "chunk" && currentTransferId === message.transferId) {
-          receiveChunk(connection, message);
-        } else if (message.type === "file-end" && currentTransferId === message.transferId) {
-          finishReceivedFile(connection, message);
-        } else if (message.type === "done" && currentTransferId === message.transferId) {
-          currentTransferId = null;
-          setBusy(false);
-          updateTransfer("全部文件接收完成", 1, 1);
-          showMessage("文件接收完成。");
+  function raceOne(cfg) {
+    return new Promise(function (resolve, reject) {
+      var p = makePeer(cfg);
+      if (!p) { reject(new Error('地址无效: ' + cfg.url)); return; }
+      peers.push(p);
+      var timer = setTimeout(function () {
+        finish(new Error('连接超时'));
+      }, SIG_TIMEOUT);
+      var settled = false;
+      function finish(err) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (err) {
+          try { p.destroy(); } catch (e) {}
+          reject(err);
+        } else {
+          var idx = peers.indexOf(p);
+          if (idx >= 0 && p !== peer) peers.splice(idx, 1);
+          resolve(p);
         }
       }
-
-      function bindConnection(connection) {
-        activeConnection = connection;
-        connection.on("data", (message) => handleConnectionData(connection, message));
-        connection.on("close", () => {
-          if (activeConnection === connection) {
-            activeConnection = null;
-            if (pendingReply) pendingReply.reject(new Error("连接已断开"));
-            currentTransferId = null;
-            setBusy(false);
-            showMessage("连接已断开。");
-          }
-        });
-        connection.on("error", (error) => {
-          if (pendingReply) pendingReply.reject(error);
-          showMessage("连接错误：" + error.message);
-        });
-      }
-
-      function showIncomingOffer(connection, offer) {
-        if (currentOffer || currentTransferId) {
-          sendMessage(connection, { type: "reject", transferId: offer.transferId, reason: "正在处理另一个传输" });
-          return;
-        }
-        if (!Array.isArray(offer.files) || !offer.files.length) return;
-        currentOffer = { connection, offer };
-        const title = document.createElement("strong");
-        title.textContent = "对方想发送 " + offer.files.length + " 个文件";
-        const list = document.createElement("ul");
-        for (const file of offer.files) {
-          const item = document.createElement("li");
-          item.textContent = file.name + " (" + formatBytes(file.size) + ")";
-          list.append(item);
-        }
-        const buttons = document.createElement("div");
-        buttons.className = "button-row";
-        const accept = document.createElement("button");
-        accept.type = "button";
-        accept.className = "btn primary";
-        accept.textContent = "接收文件";
-        const reject = document.createElement("button");
-        reject.type = "button";
-        reject.className = "btn";
-        reject.textContent = "拒绝";
-        accept.addEventListener("click", () => acceptOffer());
-        reject.addEventListener("click", () => rejectOffer());
-        buttons.append(accept, reject);
-        offerPanel.replaceChildren(title, list, buttons);
-        offerPanel.classList.remove("hidden");
-        showMessage("收到文件请求。确认前不会接收文件。");
-      }
-
-      function rejectOffer() {
-        if (!currentOffer) return;
-        const { connection, offer } = currentOffer;
-        sendMessage(connection, { type: "reject", transferId: offer.transferId });
-        currentOffer = null;
-        offerPanel.classList.add("hidden");
-        showMessage("已拒绝文件传输。");
-      }
-
-      function acceptOffer() {
-        if (!currentOffer) return;
-        const { connection, offer } = currentOffer;
-        currentTransferId = offer.transferId;
-        currentOffer = null;
-        offerPanel.classList.add("hidden");
-        setBusy(true);
-        updateTransfer("准备接收文件…", 0, 1);
-        sendMessage(connection, { type: "accept", transferId: offer.transferId });
-        showMessage("已接受请求，正在接收文件…");
-      }
-
-      let incomingFile = null;
-
-      function receiveFile(connection, message) {
-        if (!Number.isSafeInteger(message.size) || message.size < 0 ||
-            typeof message.name !== "string" || !Number.isSafeInteger(message.index)) {
-          throw new Error("收到无效的文件信息");
-        }
-        incomingFile = { name: message.name, size: message.size, type: message.mime || "application/octet-stream", index: message.index, parts: [], received: 0, nextChunk: 0 };
-        updateTransfer("正在接收：" + incomingFile.name, 0, incomingFile.size);
-        sendMessage(connection, { type: "ready", transferId: message.transferId, index: message.index });
-      }
-
-      function receiveChunk(connection, message) {
-        if (!incomingFile || message.index !== incomingFile.index || message.chunk !== incomingFile.nextChunk ||
-            !(message.data instanceof ArrayBuffer) || message.data.byteLength > CHUNK_SIZE) {
-          finishWithError(connection, new Error("收到无效的数据块"));
-          return;
-        }
-        incomingFile.parts.push(message.data);
-        incomingFile.received += message.data.byteLength;
-        incomingFile.nextChunk++;
-        updateTransfer("正在接收：" + incomingFile.name, incomingFile.received, incomingFile.size);
-        sendMessage(connection, { type: "ack", transferId: message.transferId, index: message.index, chunk: message.chunk });
-      }
-
-      function finishReceivedFile(connection, message) {
-        if (!incomingFile || message.index !== incomingFile.index || incomingFile.received !== incomingFile.size) {
-          finishWithError(connection, new Error("文件数据不完整"));
-          return;
-        }
-        const blob = new Blob(incomingFile.parts, { type: incomingFile.type });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = incomingFile.name;
-        document.body.append(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
-        incomingFile = null;
-        sendMessage(connection, { type: "file-saved", transferId: message.transferId, index: message.index });
-      }
-
-      function finishWithError(connection, error) {
-        if (currentTransferId) {
-          try { sendMessage(connection, { type: "cancel", transferId: currentTransferId }); } catch {}
-        }
-        if (pendingReply) pendingReply.reject(error);
-        currentTransferId = null;
-        incomingFile = null;
-        setBusy(false);
-        showMessage(error.message || "传输失败");
-      }
-
-      function formatBytes(bytes) {
-        if (!Number.isFinite(bytes) || bytes < 0) return "未知大小";
-        if (bytes < 1024) return bytes + " B";
-        const units = ["KB", "MB", "GB", "TB"];
-        let value = bytes / 1024;
-        let unit = 0;
-        while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
-        return value.toFixed(value >= 10 ? 1 : 2) + " " + units[unit];
-      }
-
-      async function sendFiles() {
-        const destination = remoteIdInput.value.trim();
-        const files = Array.from(fileInput.files || []);
-        if (!destination) { showMessage("请先填写对方的 Peer ID。"); return; }
-        if (!files.length) { showMessage("请先选择至少一个文件。"); return; }
-        if (!peer || !peer.open) { showMessage("PeerJS Cloud 尚未连接，请稍后重试。"); return; }
-        if (destination === ownPeerId) { showMessage("不能连接自己的 Peer ID。"); return; }
-
-        sendButton.disabled = true;
-        transferPanel.classList.remove("hidden");
-        showMessage("正在建立点对点连接…");
-        const connection = peer.connect(destination, { reliable: true });
-        bindConnection(connection);
-
-        try {
-          await new Promise((resolve, reject) => {
-            const timeout = setTimeout(() => reject(new Error("连接对方超时，请检查 Peer ID 并重试。")), 30000);
-            connection.once("open", () => { clearTimeout(timeout); resolve(); });
-            connection.once("error", (error) => { clearTimeout(timeout); reject(error); });
-          });
-          const transferId = crypto.randomUUID();
-          currentTransferId = transferId;
-          const offer = {
-            type: "offer",
-            transferId,
-            files: files.map((file) => ({ name: file.name, size: file.size, mime: file.type || "application/octet-stream" }))
-          };
-          const accepted = waitForReply(connection, transferId, ["accept", "reject"], 120000);
-          sendMessage(connection, offer);
-          const response = await accepted;
-          if (response.type !== "accept") throw new Error("对方拒绝了文件传输。");
-
-          setBusy(true);
-          const totalBytes = files.reduce((total, file) => total + file.size, 0);
-          let sentBytes = 0;
-          for (let index = 0; index < files.length; index++) {
-            const file = files[index];
-            const startWait = waitForReply(connection, transferId, ["ready"]);
-            sendMessage(connection, { type: "file", transferId, index, name: file.name, size: file.size, mime: file.type });
-            await startWait;
-            let chunkNumber = 0;
-            for (let offset = 0; offset < file.size; offset += CHUNK_SIZE) {
-              const buffer = await file.slice(offset, offset + CHUNK_SIZE).arrayBuffer();
-              const ack = waitForReply(connection, transferId, ["ack"]);
-              sendMessage(connection, { type: "chunk", transferId, index, chunk: chunkNumber, data: buffer });
-              const responseAck = await ack;
-              if (responseAck.index !== index || responseAck.chunk !== chunkNumber) throw new Error("收到不匹配的数据确认");
-              chunkNumber++;
-              sentBytes += buffer.byteLength;
-              updateTransfer("正在发送：" + file.name, sentBytes, totalBytes);
-            }
-            const saved = waitForReply(connection, transferId, ["file-saved"]);
-            sendMessage(connection, { type: "file-end", transferId, index });
-            await saved;
-          }
-          sendMessage(connection, { type: "done", transferId });
-          currentTransferId = null;
-          setBusy(false);
-          updateTransfer("全部文件发送完成", totalBytes, totalBytes);
-          showMessage("文件发送完成。");
-        } catch (error) {
-          if (currentTransferId) {
-            try { sendMessage(connection, { type: "cancel", transferId: currentTransferId }); } catch {}
-          }
-          currentTransferId = null;
-          if (pendingReply) pendingReply.reject(error);
-          setBusy(false);
-          showMessage(error.message || "传输失败");
-        }
-      }
-
-      async function copyText(text, successMessage) {
-        try {
-          await navigator.clipboard.writeText(text);
-          showMessage(successMessage);
-        } catch {
-          showMessage("复制失败，请手动选择并复制连接码。");
-        }
-      }
-
-      copyIdButton.addEventListener("click", () => copyText(ownPeerId, "连接码已复制。"));
-      copyLinkButton.addEventListener("click", () => {
-        const url = new URL(window.location.href);
-        url.searchParams.set("peer", ownPeerId);
-        copyText(url.toString(), "分享链接已复制。");
+      p.on('open', function () { finish(null); });
+      p.on('error', function (err) {
+        var type = err && err.type;
+        if (type === 'peer-unavailable') return;      // 对方不在线，不影响信令本身
+        finish(new Error(cfg.name + ': ' + (err && err.message ? err.message : type)));
       });
-      sendButton.addEventListener("click", sendFiles);
-      cancelButton.addEventListener("click", () => cancelActiveTransfer());
+      p.on('disconnected', function () {
+        if (settled) return;
+        finish(new Error('连接中断'));
+      });
+    });
+  }
 
-      const sharedPeerId = new URLSearchParams(window.location.search).get("peer");
-      if (sharedPeerId) remoteIdInput.value = sharedPeerId;
+  async function startSignaling(round) {
+    fatalStop = false;
+    closePeers();
+    sigList.forEach(function (s) { s.failed = false; });
+    var usable = sigList.filter(function (s) { return s.enabled !== false; });
+    if (!usable.length) {
+      setStatus('信令列表为空', 'err', '请至少添加一个可用的信令服务器地址');
+      return;
+    }
+    setStatus('正在竞速连接 ' + usable.length + ' 路信令服务器…', 'warn', round > 1 ? '第 ' + round + ' 轮重试' : '并行探测，先通者胜');
+    renderSig();
 
-      if (typeof Peer === "undefined") {
-        setStatus("PeerJS 加载失败，请刷新页面或检查网络。");
-        showMessage("无法加载 PeerJS 库。");
+    var settled = 0, lastErr = null;
+    var winner = await new Promise(function (resolve) {
+      var doneAny = false;
+      usable.forEach(function (cfg) {
+        raceOne(cfg).then(function (p) {
+          if (doneAny) { try { p.destroy(); } catch (e) {} return; }
+          doneAny = true;
+          resolve({ cfg: cfg, peer: p });
+        }).catch(function (e) {
+          if (doneAny) return;
+          settled++;
+          cfg.failed = true;
+          lastErr = e;
+          log('信令不可用：' + (e && e.message ? e.message : e));
+          renderSig();
+          if (settled >= usable.length) resolve(null);
+        });
+      });
+    });
+
+    if (winner) {
+      peer = winner.peer;
+      activeSig = winner.cfg;
+      peers = peers.filter(function (p) { if (p !== peer) { try { p.destroy(); } catch (e) {} return false; } return true; });
+      bindPeer(peer);
+      return;
+    }
+
+    renderSig();
+    if ($('auto-retry').checked) {
+      var wait = Math.min(60, 5 * round);
+      setStatus('所有信令均不可用，' + wait + ' 秒后自动重试', 'err', lastErr ? lastErr.message : '');
+      setTimeout(function () { if ($('auto-retry').checked) startSignaling(round + 1); }, wait * 1000);
+    } else {
+      setStatus('所有信令均不可用', 'err', '可添加自建 PeerJS 服务或勾选自动重试');
+    }
+  }
+
+  function closePeers() {
+    peers.forEach(function (p) { if (p !== peer) { try { p.destroy(); } catch (e) {} } });
+    peers = [];
+  }
+
+  function bindPeer(p) {
+    function handleOpen(id) {
+      myId = id;
+      $('my-id').textContent = id;
+      $('info-id').textContent = id;
+      $('copy-id').disabled = false;
+      $('copy-link').disabled = false;
+      $('send-btn').disabled = false;
+      $('info-sig').textContent = activeSig.name + '  ' + activeSig.url;
+      $('info-sig-n').textContent = '共 ' + sigList.length + ' 路';
+      renderSig();
+      setStatus('信令已连通，可以互传文件', 'ok', '当前信令：' + activeSig.name);
+      log('已连接信令 ' + activeSig.name + '，本端 ID = ' + id);
+      var q = new URLSearchParams(location.search).get('peer');
+      if (q && !$('remote-id').value) $('remote-id').value = q;
+    }
+    p.on('open', handleOpen);
+    // 竞速阶段已经拿到过 open 事件，此处补触发一次，避免连接码不显示
+    if (p.open && p.id) handleOpen(p.id);
+
+    p.on('connection', function (c) { attach(c, true); });
+    p.on('disconnected', function () {
+      if (fatalStop) return;
+      setStatus('与信令的连接中断，正在重连…', 'warn');
+      log('信令断开，尝试 reconnect');
+      try { p.reconnect(); } catch (e) {}
+      setTimeout(function () {
+        if (!p || p.destroyed || !p.open) startSignaling(1);
+      }, 6000);
+    });
+    p.on('close', function () { if (!fatalStop) startSignaling(1); });
+    p.on('error', function (err) {
+      var type = err && err.type;
+      if (type === 'peer-unavailable') {
+        notify('warn', '对方连接码不在线，请确认对方页面处于打开状态。');
         return;
       }
+      log('信令错误：' + (err && err.message ? err.message : type));
+      if (['network', 'server-error', 'socket-error', 'socket-closed', 'ssl-unavailable', 'browser-incompatible'].indexOf(type) >= 0) {
+        setStatus('信令异常：' + type + '，正在切换其它信令…', 'err');
+        try { p.destroy(); } catch (e) {}
+        peer = null;
+        startSignaling(1);
+      }
+    });
+  }
 
-      peer = new Peer(undefined, {
-        host: "0.peerjs.com",
-        port: 443,
-        path: "/",
-        secure: true,
-        debug: 1
-      });
+  function notify(kind, text) { setStatus(text, kind === 'ok' ? 'ok' : (kind === 'err' ? 'err' : 'warn')); }
 
-      peer.on("open", (id) => {
-        ownPeerId = id;
-        peerIdLabel.textContent = id;
-        copyIdButton.disabled = false;
-        copyLinkButton.disabled = false;
-        sendButton.disabled = false;
-        setStatus("已连接 PeerJS Cloud，等待点对点连接。", true);
-      });
-      peer.on("connection", (connection) => {
-        bindConnection(connection);
-        showMessage("对方已连接，等待文件请求…");
-      });
-      peer.on("disconnected", () => {
-        setStatus("与 PeerJS Cloud 的信令连接已断开，正在重连…");
-        peer.reconnect();
-      });
-      peer.on("error", (error) => {
-        setStatus("信令连接错误：" + error.message);
-        showMessage("PeerJS 错误：" + error.message);
-      });
-    })();
-  </script>
+  /* ---------------- 数据连接 ---------------- */
+  function attach(c, incoming) {
+    if (conn && conn !== c) {
+      try { conn.close(); } catch (e) {}
+    }
+    conn = c;
+    c.on('open', function () {
+      log('数据通道已打开（' + (incoming ? '对方发起' : '本端发起') + '）');
+      describeLink(c);
+    });
+    c.on('data', onData);
+    c.on('close', function () {
+      log('数据通道已关闭');
+      if (conn === c) conn = null;
+      setTag('已断开', 'off');
+      if (sendState) { sendState.aborted = true; sendState = null; $('cancel-btn').classList.add('hide'); }
+      if (recvState && !recvState.done) { recvState = null; $('recv-progress').classList.add('hide'); }
+    });
+    c.on('error', function (e) { log('数据通道错误：' + (e && e.message ? e.message : e)); });
+  }
+
+  function describeLink(c) {
+    try {
+      var pc = c.peerConnection || (c.peerCommunication && c.peerCommunication._pc);
+      if (!pc) return;
+      var show = function () {
+        try {
+          var cs = pc.getStats ? pc.getStats() : null;
+          if (!cs || !cs.then) return;
+          cs.then(function (stats) {
+            var chosen = null;
+            stats.forEach(function (r) { if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected)) chosen = r; });
+            if (!chosen) {
+              stats.forEach(function (r) { if (r.type === 'candidate-pair' && (r.nominated || r.selected)) chosen = r; });
+            }
+            if (!chosen) { setTag('已连接', 'live'); return; }
+            var local = stats.get(chosen.localCandidateId);
+            var rt = local && local.candidateType ? local.candidateType : 'unknown';
+            var label = { host: '局域网直连（host）', srflx: '公网直连（STUN 打洞）', relay: '中继转发（TURN）' }[rt] || ('已连接（' + rt + '）');
+            setTag(label, rt === 'relay' ? 'live' : 'live');
+            $('info-link').textContent = label;
+          }).catch(function () {});
+        } catch (e) {}
+      };
+      setTimeout(show, 1500);
+      setTimeout(show, 4000);
+    } catch (e) {}
+  }
+
+  function setTag(text, cls) {
+    var t = $('info-tag');
+    t.textContent = text;
+    t.className = 'tag ' + (cls || '');
+  }
+
+  function send(obj) {
+    if (!conn || !conn.open) throw new Error('数据通道未就绪');
+    conn.send(obj);
+  }
+
+  function toArrayBuffer(d) {
+    if (d instanceof ArrayBuffer) return d;
+    if (d && d.buffer instanceof ArrayBuffer) return d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength);
+    return null;
+  }
+
+  /* ---------------- 发送 ---------------- */
+  async function doSend() {
+    clearNotice();
+    var dest = $('remote-id').value.trim();
+    var files = Array.prototype.slice.call($('file-input').files || []);
+    if (!peer || !peer.open) { notice('信令尚未连通，请稍候再试。', 'err'); return; }
+    if (!dest) { notice('请先填写对方的连接码。', 'err'); return; }
+    if (!files.length) { notice('请先选择要发送的文件。', 'err'); return; }
+    if (dest === myId) { notice('不能发送给自己的连接码。', 'err'); return; }
+
+    $('send-btn').disabled = true;
+    $('cancel-btn').classList.remove('hide');
+    notice('正在建立点对点数据通道…');
+
+    try {
+      if (!conn || !conn.open) {
+        var c = peer.connect(dest, { reliable: true, serialization: 'binary' });
+        attach(c, false);
+        await new Promise(function (resolve, reject) {
+          var to = setTimeout(function () { reject(new Error('连接对方超时，请核对连接码后重试。')); }, 30000);
+          c.once('open', function () { clearTimeout(to); resolve(); });
+          c.once('error', function (e) { clearTimeout(to); reject(e); });
+        });
+      }
+      var total = files.reduce(function (s, f) { return s + f.size; }, 0);
+      var tid = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      send({ t: 'meta', id: tid, files: files.map(function (f) { return { name: f.name, size: f.size, type: f.type || 'application/octet-stream' }; }) });
+      notice('已发送传输请求，等待对方确认…');
+      var reply = await waitReply(tid, ['accept', 'reject'], 180000);
+      if (reply.t !== 'accept') throw new Error('对方拒绝了本次传输。');
+
+      sendState = { id: tid, aborted: false, sent: 0, total: total, start: Date.now() };
+      $('send-progress').classList.remove('hide');
+      for (var i = 0; i < files.length; i++) {
+        if (sendState.aborted) break;
+        await sendOne(files[i], i, tid, files.length);
+        var fd = await waitReply(tid, ['file-done', 'file-fail'], 0);
+        if (fd.t === 'file-fail') throw new Error('文件「' + files[i].name + '」保存失败：' + (fd.reason || '未知'));
+      }
+      if (!sendState.aborted) {
+        send({ t: 'done', id: tid });
+        var secs = Math.max(1, (Date.now() - sendState.start) / 1000);
+        var speed = total / secs;
+        setBar('send', 100);
+        $('send-label').textContent = '发送完成 · ' + fmtSize(total) + ' · 平均 ' + fmtSize(speed) + '/s';
+        notice('全部文件已发送完成。', 'ok');
+      }
+    } catch (e) {
+      var msg = e && e.message ? e.message : String(e);
+      notice('发送结束：' + msg, 'err');
+      if (sendState) { try { send({ t: 'cancel', id: sendState.id }); } catch (e2) {} }
+    } finally {
+      sendState = null;
+      $('send-btn').disabled = false;
+      $('cancel-btn').classList.add('hide');
+    }
+  }
+
+  async function sendOne(file, index, tid, totalFiles) {
+    send({ t: 'start', id: tid, index: index, total: totalFiles, name: file.name, size: file.size, type: file.type || 'application/octet-stream' });
+    await waitReply(tid, ['ready'], 60000);
+    var dc = conn && conn.dataChannel;
+    for (var off = 0; off < file.size; off += CHUNK) {
+      if (sendState.aborted) throw new Error('已取消');
+      var buf = await file.slice(off, Math.min(off + CHUNK, file.size)).arrayBuffer();
+      await throttle(dc);
+      if (!conn || !conn.open) throw new Error('连接已断开');
+      conn.send({ t: 'chunk', id: tid, index: index, data: new Uint8Array(buf) });
+      sendState.sent += buf.byteLength;
+      paintSend();
+    }
+    if (file.size === 0) { /* 空文件直接结束 */ }
+    send({ t: 'end', id: tid, index: index });
+  }
+
+  function throttle(dc) {
+    return new Promise(function (resolve, reject) {
+      if (!dc || dc.readyState !== 'open') { resolve(); return; }
+      if (dc.bufferedAmount < HIGH_WATER) { resolve(); return; }
+      var guard = 0;
+      var tick = function () {
+        if (!conn || !conn.open) { reject(new Error('连接已断开')); return; }
+        if (dc.bufferedAmount < HIGH_WATER) { resolve(); return; }
+        if (++guard > 6000) { reject(new Error('发送缓冲长时间无法写入')); return; }
+        setTimeout(tick, 30);
+      };
+      setTimeout(tick, 40);
+    });
+  }
+
+  function paintSend() {
+    var pct = sendState.total ? Math.min(100, sendState.sent / sendState.total * 100) : 100;
+    setBar('send', pct);
+    var secs = Math.max(0.4, (Date.now() - sendState.start) / 1000);
+    $('send-label').textContent = '发送中 ' + fmtSize(sendState.sent) + ' / ' + fmtSize(sendState.total) + ' · ' + fmtSize(sendState.sent / secs) + '/s';
+  }
+
+  function setBar(which, pct) {
+    var v = Math.max(0, Math.min(100, pct));
+    $(which + '-bar').style.width = v.toFixed(1) + '%';
+    $(which + '-percent').textContent = Math.round(v) + '%';
+  }
+
+  /* ---------------- 消息路由 ---------------- */
+  var waiters = [];
+  function waitReply(tid, types, timeout) {
+    return new Promise(function (resolve, reject) {
+      var w = { tid: tid, types: types, resolve: resolve, reject: reject };
+      if (timeout) w.timer = setTimeout(function () {
+        var i = waiters.indexOf(w); if (i >= 0) waiters.splice(i, 1);
+        reject(new Error('等待对方响应超时'));
+      }, timeout);
+      waiters.push(w);
+    });
+  }
+  function takeReply(msg) {
+    for (var i = 0; i < waiters.length; i++) {
+      var w = waiters[i];
+      if (w.tid === msg.id && w.types.indexOf(msg.t) >= 0) {
+        if (w.timer) clearTimeout(w.timer);
+        waiters.splice(i, 1);
+        w.resolve(msg);
+        return true;
+      }
+    }
+    return false;
+  }
+  function rejectWaiters(err) {
+    var arr = waiters.slice();
+    waiters = [];
+    arr.forEach(function (w) { if (w.timer) clearTimeout(w.timer); w.reject(err); });
+  }
+
+  function onData(raw) {
+    var msg = raw;
+    if (typeof msg !== 'object' || !msg || !msg.t) return;
+    if (msg.t === 'chunk') { onChunk(msg); return; }
+    if (takeReply(msg)) return;
+
+    switch (msg.t) {
+      case 'meta': showOffer(msg); break;
+      case 'start': onFileStart(msg); break;
+      case 'end': onFileEnd(msg); break;
+      case 'cancel':
+        rejectWaiters(new Error('对方取消了传输'));
+        dropOffer();
+        if (recvState) {
+          recvState = null;
+          $('recv-progress').classList.add('hide');
+        }
+        if (sendState) { sendState.aborted = true; }
+        notice('对方取消了传输。', 'err');
+        break;
+      case 'done':
+        notice('对方已完成全部文件发送。', 'ok');
+        break;
+    }
+  }
+
+  /* ---------------- 接收 ---------------- */
+  var pendingOffer = null;
+  function showOffer(msg) {
+    if (pendingOffer || recvState) {
+      try { send({ t: 'reject', id: msg.id, reason: '正在处理另一个传输' }); } catch (e) {}
+      return;
+    }
+    if (!Array.isArray(msg.files) || !msg.files.length) return;
+    pendingOffer = msg;
+    var box = $('offer');
+    box.textContent = '';
+    var total = msg.files.reduce(function (s, f) { return s + (f.size || 0); }, 0);
+    var strong = document.createElement('strong');
+    strong.textContent = '对方发来 ' + msg.files.length + ' 个文件，共 ' + fmtSize(total);
+    var ul = document.createElement('ul');
+    msg.files.forEach(function (f) {
+      var li = document.createElement('li');
+      li.textContent = f.name + '（' + fmtSize(f.size) + '）';
+      ul.appendChild(li);
+    });
+    var row = document.createElement('div');
+    row.className = 'row';
+    var ok = document.createElement('button');
+    ok.type = 'button'; ok.className = 'btn-primary'; ok.textContent = '接收文件';
+    ok.addEventListener('click', function () {
+      try { send({ t: 'accept', id: pendingOffer.id }); } catch (e) { notice('接收失败：通道已断开', 'err'); return; }
+      $('recv-progress').classList.remove('hide');
+      $('recv-label').textContent = '等待对方发送…';
+      setBar('recv', 0);
+      pendingOffer = null; box.className = 'offer hide';
+      notice('已同意接收，正在等待数据…');
+    });
+    var no = document.createElement('button');
+    no.type = 'button'; no.textContent = '拒绝';
+    no.addEventListener('click', function () {
+      try { send({ t: 'reject', id: pendingOffer.id }); } catch (e) {}
+      pendingOffer = null; box.className = 'offer hide';
+      notice('已拒绝对方的传输请求。');
+    });
+    row.appendChild(ok); row.appendChild(no);
+    box.appendChild(strong); box.appendChild(ul); box.appendChild(row);
+    box.className = 'offer';
+    notice('收到传输请求，确认之前不会接收任何数据。');
+  }
+  function dropOffer() { pendingOffer = null; $('offer').className = 'offer hide'; }
+
+  async function onFileStart(msg) {
+    recvState = {
+      id: msg.id, index: msg.index, name: msg.name, size: msg.size || 0,
+      type: msg.type || 'application/octet-stream', got: 0, chunks: [],
+      writer: null, stream: null, done: false, start: Date.now(), lastPaint: 0,
+      total: msg.total || 1, seq: 0
+    };
+    if ($('stream-save').checked && window.showSaveFilePicker) {
+      try {
+        var handle = await window.showSaveFilePicker({ suggestedName: msg.name });
+        recvState.writer = await handle.createWritable();
+      } catch (e) {
+        recvState.writer = null;
+        notice('未使用流式保存，改为内存接收后自动下载。');
+      }
+    }
+    $('recv-progress').classList.remove('hide');
+    $('recv-label').textContent = '接收中：' + msg.name;
+    setBar('recv', 0);
+    try { send({ t: 'ready', id: msg.id, index: msg.index }); } catch (e) {}
+  }
+
+  function onChunk(msg) {
+    if (!recvState || recvState.id !== msg.id || recvState.index !== msg.index) return;
+    var buf = toArrayBuffer(msg.data);
+    if (!buf) return;
+    recvState.got += buf.byteLength;
+    if (recvState.writer) {
+      var w = recvState.writer;
+      var q = (recvState.queue || Promise.resolve()).then(function () { return w.write(buf); });
+      recvState.queue = q.catch(function () {});
+    } else {
+      recvState.chunks.push(buf);
+    }
+    var now = Date.now();
+    if (now - recvState.lastPaint > 180) { recvState.lastPaint = now; paintRecv(); }
+  }
+
+  function paintRecv() {
+    var pct = recvState.size ? Math.min(100, recvState.got / recvState.size * 100) : 100;
+    setBar('recv', pct);
+    var secs = Math.max(0.4, (Date.now() - recvState.start) / 1000);
+    $('recv-label').textContent = '接收中 ' + fmtSize(recvState.got) + ' / ' + fmtSize(recvState.size) + ' · ' + fmtSize(recvState.got / secs) + '/s';
+  }
+
+  async function onFileEnd(msg) {
+    if (!recvState || recvState.id !== msg.id || recvState.index !== msg.index) return;
+    try {
+      if (recvState.writer) {
+        if (recvState.queue) await recvState.queue;
+        await recvState.writer.close();
+      } else if (recvState.got === recvState.size) {
+        saveBlob(recvState.total === 1);
+      } else {
+        throw new Error('数据不完整（' + fmtSize(recvState.got) + '/' + fmtSize(recvState.size) + '）');
+      }
+      send({ t: 'file-done', id: msg.id, index: msg.index });
+      log('已保存：' + recvState.name);
+      if (recvState.total > 1) {
+        notice('文件「' + recvState.name + '」已就绪，点击下方文件名保存（浏览器可能拦截连续自动下载）。', 'ok');
+      } else {
+        notice('文件「' + recvState.name + '」已接收完成。', 'ok');
+      }
+            recvState = null;
+      $('recv-progress').classList.add('hide');
+    } catch (e) {
+      var m = e && e.message ? e.message : String(e);
+      try { send({ t: 'file-fail', id: msg.id, index: msg.index, reason: m }); } catch (e2) {}
+      notice('接收失败：' + m, 'err');
+      recvState = null;
+      $('recv-progress').classList.add('hide');
+    }
+  }
+
+  function saveBlob(auto) {
+    var blob = new Blob(recvState.chunks, { type: recvState.type });
+    var url = URL.createObjectURL(blob);
+    if (auto) {
+      var a = document.createElement('a');
+      a.href = url; a.download = recvState.name;
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+    var card = document.createElement('a');
+    card.href = url;
+    card.download = recvState.name;
+    var s1 = document.createElement('span'); s1.textContent = recvState.name;
+    var s2 = document.createElement('span'); s2.textContent = fmtSize(blob.size) + ' 下载';
+    card.appendChild(s1); card.appendChild(s2);
+    $('saved-files').appendChild(card);
+  }
+
+  /* ---------------- 事件绑定 ---------------- */
+  $('add-sig').addEventListener('click', function () {
+    var v = $('sig-url').value.trim();
+    if (!v) { notice('请输入信令服务器地址。', 'err'); return; }
+    if (!/^[a-z]+:\/\//i.test(v)) v = 'https://' + v;
+    var cfg = parseSigUrl(v);
+    if (!cfg) { notice('地址格式不正确，示例：https://your-peerjs.example.com/', 'err'); return; }
+    if (sigList.some(function (s) { return s.url === cfg.url; })) { notice('该地址已在列表中。'); return; }
+    sigList.push(cfg);
+    saveSig(); renderSig();
+    $('sig-url').value = '';
+    notice('已加入信令列表。若当前已连通，下次重连时生效。');
+  });
+
+  $('show-advanced').addEventListener('change', function () {
+    $('ice-box').className = this.checked ? '' : 'hide';
+  });
+  $('ice-apply').addEventListener('click', function () {
+    try { localStorage.setItem(STORE_ICE, $('ice-urls').value); } catch (e) {}
+    notice('ICE 配置已保存，正在重新握手…');
+    if (peer) { try { peer.destroy(); } catch (e) {} }
+    peer = null; conn = null;
+    setTag('重连中', '');
+    startSignaling(1);
+  });
+
+  $('copy-id').addEventListener('click', function () { copy(myId, '连接码已复制'); });
+  $('copy-link').addEventListener('click', function () {
+    var u = new URL(location.href);
+    u.searchParams.set('peer', myId);
+    copy(u.toString(), '分享链接已复制');
+  });
+  function copy(text, okMsg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { notice(okMsg, 'ok'); }, function () { fallbackCopy(text, okMsg); });
+    } else fallbackCopy(text, okMsg);
+  }
+  function fallbackCopy(text, okMsg) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); notice(okMsg, 'ok'); }
+    catch (e) { notice('复制失败，请手动选择复制。', 'err'); }
+    ta.remove();
+  }
+
+  $('send-btn').addEventListener('click', doSend);
+  $('cancel-btn').addEventListener('click', function () {
+    if (sendState) { sendState.aborted = true; try { send({ t: 'cancel', id: sendState.id }); } catch (e) {} }
+    rejectWaiters(new Error('已取消'));
+    notice('已取消发送。');
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && peer && peer.destroyed) startSignaling(1);
+  });
+
+  /* ---------------- 启动 ---------------- */
+  $('ice-urls').value = loadIce();
+  renderSig();
+  notice('正在加载 WebRTC 支持库…');
+  window.__loadPeerjs(function (err) {
+    if (err) {
+      setStatus('WebRTC 库加载失败', 'err', '请检查网络后刷新页面');
+      notice('无法加载 PeerJS 库，请检查网络后刷新。', 'err');
+      return;
+    }
+    if (!window.RTCPeerConnection) {
+      setStatus('浏览器不支持 WebRTC', 'err', '请使用 Chrome / Edge / Firefox / Safari 新版本');
+      return;
+    }
+    startSignaling(1);
+  });
+})();
+</script>
 </body>
 </html>
-
